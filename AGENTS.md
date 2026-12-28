@@ -29,11 +29,11 @@ regenerated golden bundle.
 
 ```sh
 blood check && blood test && blood lint
-./ci.sh   # check, test, lint, then seal and verify the run itself
+./ci/check.sh   # check, test, lint, then seal and verify the run itself
 blood run attest.cli.main -- verify fixtures/golden/self.bundle.json
 ```
 
 Regenerating the golden bundles is a bootstrap: the golden tests assert the committed
-recording is green, so `tools/regen-golden.sh` skips those two tests for a first pass,
+recording is green, so `ci/regen-golden.sh` skips those two tests for a first pass,
 restores them, generates again from the green run, and ends with `blood test`. Use it
 instead of editing the test file by hand; it restores the file even when a step fails.

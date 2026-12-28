@@ -73,8 +73,8 @@ allowlist and signing keys live in `attest.cli`, which is not in your dependency
 
 ```sh
 blood check && blood test && blood lint
-./ci.sh   # the same, then seal the run with attest and verify the bundle
-tools/regen-golden.sh   # regenerate the checked-in golden bundles after a format change
+./ci/check.sh   # the same, then seal the run with attest and verify the bundle
+ci/regen-golden.sh   # regenerate the checked-in golden bundles after a format change
 ```
 
 `fixtures/` holds the tiny recording packages, the raw `blood test --json` fixtures and two

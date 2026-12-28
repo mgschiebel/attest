@@ -1,0 +1,5 @@
+Config {
+    // Deliverable data: the control catalogs and the checked-in evidence recordings.
+    // Only these paths are exempt; no `.blood` source is hidden by them.
+    allow_files: ["catalog/", "fixtures/raw/", "fixtures/golden/"]
+}
