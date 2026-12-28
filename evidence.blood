@@ -1,0 +1,294 @@
+namespace attest
+
+/// The parts of `blood test --json` this format reads. Unknown fields are ignored
+/// by the decoder, so a newer tool can add fields without breaking v0, and any
+/// field this format does not model is still sealed verbatim in `raw`.
+@derive(std.Json)
+pub struct RawObservation {
+    stop: str = "",
+    seed: Option<u64> = Option.None,
+    rerun: str = "",
+    detail: str = "",
+}
+
+@derive(std.Json)
+pub struct RawChoice {
+    name: str = "",
+    cached: bool = false,
+    replay_passed: bool = false,
+    observation: Option<RawObservation> = Option.None,
+}
+
+@derive(std.Json)
+pub struct RawNote {
+    name: str = "",
+    why: str = "",
+}
+
+@derive(std.Json)
+pub struct RawReport {
+    route: str = "",
+    scope: str = "",
+    head: str = "",
+    generation: u64 = 0u64,
+    evaluated: str = "",
+    target: str = "",
+    compiler_hash: str = "",
+    source: str = "",
+    requested_engine: str = "",
+    release: bool = false,
+    guard: str = "",
+    sanitizer: str = "",
+    listing: bool = false,
+    choices: Vec<RawChoice>,
+    exclusions: Vec<RawNote>,
+    refusals: Vec<RawNote>,
+    picked: u64 = 0u64,
+    executed: u64 = 0u64,
+    cached: u64 = 0u64,
+    passed: u64 = 0u64,
+    failed: u64 = 0u64,
+    skipped: u64 = 0u64,
+    refused: u64 = 0u64,
+    omitted: u64 = 0u64,
+    ok: bool = false,
+    exit_code: i64 = 0i64,
+}
+
+/// Parses the tool output into the sealed index. The raw text is kept as-is; every
+/// other field is derived from it, so verification can re-derive and compare.
+/// Unknown `stop` values become `unknown` rather than a guessed pass.
+pub fn evidence_of(raw: str) -> EvidencePayload fails { std.json.Bad } {
+    let report: RawReport = std.json.decode(raw)?
+    let RawReport {
+        route,
+        scope,
+        head,
+        generation,
+        evaluated,
+        target,
+        compiler_hash,
+        source,
+        requested_engine,
+        release,
+        guard,
+        sanitizer,
+        listing,
+        choices,
+        exclusions,
+        refusals,
+        picked,
+        executed,
+        cached,
+        passed,
+        failed,
+        skipped,
+        refused,
+        omitted,
+        ok,
+        exit_code,
+    } = report
+
+    let tests = Vec.with_capacity<TestRow>(choices.len() + exclusions.len() + refusals.len())
+    for choice in choices {
+        tests.push(choice_row(choice))
+    }
+    for note in exclusions {
+        tests.push(note_row(note, SKIPPED))
+    }
+    for note in refusals {
+        tests.push(note_row(note, BLOCKED))
+    }
+
+    EvidencePayload {
+        raw_digest: digest(raw),
+        raw: raw.clone(),
+        route,
+        scope,
+        report_head: head,
+        generation,
+        evaluated,
+        target,
+        compiler_hash,
+        source,
+        requested_engine,
+        release,
+        guard,
+        sanitizer,
+        listing,
+        picked,
+        executed,
+        cached,
+        passed,
+        failed,
+        skipped,
+        refused,
+        omitted,
+        ok,
+        exit_code,
+        tests,
+    }
+}
+
+fn choice_row(choice: RawChoice) -> TestRow {
+    let name = choice.name.clone()
+    let cached = choice.cached
+    let replay_passed = choice.replay_passed
+    match choice.observation {
+        .None => TestRow { name, outcome: NOT_RUN, stop: "", seed: "", rerun: "", detail: "", cached },
+        .Some(observation) => {
+            let stop = observation.stop.clone()
+            let seed = match observation.seed {
+                .Some(s) => "${s}",
+                .None => "",
+            }
+            // `replay_passed` is the runner's own flaky signal: a case that failed
+            // before and passes when replayed.
+            let outcome = if stop == "Complete" {
+                if replay_passed { FLAKY } else { PASSED }
+            } else if stop == "Failed" {
+                if replay_passed { FLAKY } else { FAILED }
+            } else {
+                UNKNOWN
+            }
+            TestRow {
+                name,
+                outcome,
+                stop,
+                seed,
+                rerun: observation.rerun.clone(),
+                detail: observation.detail.clone(),
+                cached,
+            }
+        }
+    }
+}
+
+fn note_row(note: RawNote, outcome: str) -> TestRow {
+    TestRow { name: note.name.clone(), outcome: outcome.clone(), stop: "", seed: "", rerun: "", detail: note.why.clone(), cached: false }
+}
+
+pub const DEFAULT_POLICY: str = "attest.default/v0"
+
+/// Which honest non-green outcomes this bundle accepts. A documented skip, a
+/// refusal or a flaky seed is evidence, not a lie; the policy decides whether a
+/// given bundle may still read `pass`, and it is sealed with the bundle.
+pub struct Policy {
+    id: str,
+    allow_skips: bool,
+    allow_flaky: bool,
+}
+
+pub fn Policy.standard() -> Policy {
+    Policy { id: DEFAULT_POLICY, allow_skips: true, allow_flaky: false }
+}
+
+pub fn Policy.strict() -> Policy {
+    Policy { id: DEFAULT_POLICY, allow_skips: false, allow_flaky: false }
+}
+
+pub fn Policy.tolerant() -> Policy {
+    Policy { id: DEFAULT_POLICY, allow_skips: true, allow_flaky: true }
+}
+
+/// Test-integrity rules, all derived from the sealed index alone:
+/// - `failed`, `blocked`, `unknown` stops, unreasoned skips, count disagreements
+///   and an `ok` flag that contradicts the counts are `fail`.
+/// - skips the policy forbids, flaky seeds it forbids, cached verdicts, omitted
+///   tests and tests that never ran are `incomplete`: honest, but not green.
+/// Nothing here can turn a failure into a pass; only the policy can accept a
+/// documented non-pass, and the findings always name it.
+pub fn evaluate(policy: Policy, evidence: EvidencePayload) -> PolicyPayload {
+    let findings = Vec.new<str>()
+    let failed = false
+    let incomplete = false
+    let counted_passed = 0u64
+    let counted_failed = 0u64
+    let counted_skipped = 0u64
+    let counted_blocked = 0u64
+
+    for row in evidence.tests {
+        if row.outcome == PASSED {
+            counted_passed = counted_passed + 1u64
+        } else if row.outcome == FLAKY {
+            counted_passed = counted_passed + 1u64
+            if policy.allow_flaky {
+                findings.push("flaky-recorded: ${row.name} (seed ${row.seed})")
+            } else {
+                findings.push("flaky-not-allowed: ${row.name} (seed ${row.seed})")
+                incomplete = true
+            }
+        } else if row.outcome == FAILED {
+            counted_failed = counted_failed + 1u64
+            findings.push("failed: ${row.name}")
+            failed = true
+        } else if row.outcome == BLOCKED {
+            counted_blocked = counted_blocked + 1u64
+            findings.push("blocked: ${row.name}: ${row.detail}")
+            failed = true
+        } else if row.outcome == SKIPPED {
+            counted_skipped = counted_skipped + 1u64
+            if row.detail.is_empty() {
+                findings.push("skip-without-reason: ${row.name}")
+                failed = true
+            } else if policy.allow_skips {
+                findings.push("skip-recorded: ${row.name}: ${row.detail}")
+            } else {
+                findings.push("skip-not-allowed: ${row.name}: ${row.detail}")
+                incomplete = true
+            }
+        } else if row.outcome == NOT_RUN {
+            findings.push("not-run: ${row.name}")
+            incomplete = true
+        } else {
+            findings.push("unknown-outcome: ${row.name}: ${row.stop}")
+            failed = true
+        }
+        if row.cached {
+            findings.push("cached-verdict: ${row.name}")
+            incomplete = true
+        }
+    }
+
+    if counted_passed != evidence.passed {
+        findings.push("count-mismatch: passed ${counted_passed} != reported ${evidence.passed}")
+        failed = true
+    }
+    if counted_failed != evidence.failed {
+        findings.push("count-mismatch: failed ${counted_failed} != reported ${evidence.failed}")
+        failed = true
+    }
+    if counted_skipped != evidence.skipped {
+        findings.push("count-mismatch: skipped ${counted_skipped} != reported ${evidence.skipped}")
+        failed = true
+    }
+    if counted_blocked != evidence.refused {
+        findings.push("count-mismatch: refused ${counted_blocked} != reported ${evidence.refused}")
+        failed = true
+    }
+    if evidence.omitted > 0u64 {
+        findings.push("omitted-tests: ${evidence.omitted}")
+        incomplete = true
+    }
+
+    let claimed_green = evidence.failed == 0u64 && evidence.refused == 0u64 && evidence.exit_code == 0i64
+    if evidence.ok != claimed_green {
+        findings.push("ok-inconsistent: ok=${evidence.ok} exit=${evidence.exit_code} failed=${evidence.failed} refused=${evidence.refused}")
+        failed = true
+    }
+
+    let verdict = if failed {
+        VERDICT_FAIL
+    } else if incomplete {
+        VERDICT_INCOMPLETE
+    } else {
+        VERDICT_PASS
+    }
+    PolicyPayload {
+        policy: policy.id.clone(),
+        allow_skips: policy.allow_skips,
+        allow_flaky: policy.allow_flaky,
+        verdict,
+        findings,
+    }
+}

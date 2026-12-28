@@ -1,0 +1,48 @@
+{
+  "format": "attest.bundle/v0",
+  "hash": "blake3-256",
+  "payload_encoding": "std.json-field-order-v0",
+  "entries": [
+    {
+      "seq": 0,
+      "kind": "header",
+      "payload": "{\"format\":\"attest.bundle/v0\",\"created_at\":\"2026-12-28T19:37:06.1465857Z\",\"producer\":\"attest 0.0.1\",\"toolchain\":\"0.0.25\"}",
+      "prev": "",
+      "hash": "f5c2dd70642c152605d13aee369d173b4f08eab7c3b0897d94284dbeb592dc82"
+    },
+    {
+      "seq": 1,
+      "kind": "subject",
+      "payload": "{\"root\":\"fixtures/sample\",\"files\":2,\"source_digest\":\"9f92f336e5d1c028d9d173c259257b29c69c7eb495895eb64af364938aeea7cd\",\"lock_digest\":\"\"}",
+      "prev": "f5c2dd70642c152605d13aee369d173b4f08eab7c3b0897d94284dbeb592dc82",
+      "hash": "2023e382d7f65d4b34bc18a3ca63178fca195ccbac93ace25ef0a7050eeec1ba"
+    },
+    {
+      "seq": 2,
+      "kind": "run",
+      "payload": "{\"command\":\"blood test --json\",\"compiler\":\"0.0.25\",\"env\":[]}",
+      "prev": "2023e382d7f65d4b34bc18a3ca63178fca195ccbac93ace25ef0a7050eeec1ba",
+      "hash": "cb28e6b616bb85cd3620edf799e0ddd5b232734601bcac990bfcc436cfdf6e48"
+    },
+    {
+      "seq": 3,
+      "kind": "evidence",
+      "payload": "{\"raw\":\"{\\\"route\\\":\\\"query-v2\\\",\\\"scope\\\":\\\"Workspace\\\",\\\"head\\\":\\\"999571e9f75effaf9270336e469e7a217c3621a35685cab5e7eea2a8ac3b46a5\\\",\\\"generation\\\":1,\\\"evaluated\\\":\\\"7eb95da762b4f7dbe987587e5d5db272ee20a2cb37159a6581501a2dab7c8dbd\\\",\\\"target\\\":\\\"x86_64-unknown-linux-gnu\\\",\\\"compiler_hash\\\":\\\"925c90d2bc9a3427b47b79c62882940ffb10ed966480abecd08139df9966cfdd\\\",\\\"source\\\":\\\"Default\\\",\\\"search_seconds\\\":0,\\\"replay\\\":\\\"\\\",\\\"requested_engine\\\":\\\"auto\\\",\\\"release\\\":false,\\\"guard\\\":\\\"off\\\",\\\"sanitizer\\\":\\\"none\\\",\\\"trace\\\":false,\\\"listing\\\":false,\\\"choices\\\":[{\\\"name\\\":\\\"sample.adds negative numbers\\\",\\\"id\\\":\\\"7:2\\\",\\\"depth\\\":0,\\\"reason\\\":\\\"Direct\\\",\\\"cone\\\":\\\"28a3fa23eddaa809691b82cdd4ef9d7f0ec777d95b1b0f2a66761fa23a6175de\\\",\\\"tier\\\":\\\"Pure\\\",\\\"process\\\":false,\\\"engine\\\":\\\"native\\\",\\\"limit_ms\\\":30000,\\\"first\\\":0,\\\"cases\\\":1,\\\"widths\\\":[],\\\"tape\\\":false,\\\"fibers\\\":false,\\\"refusal\\\":\\\"\\\",\\\"observation\\\":{\\\"engine\\\":\\\"native\\\",\\\"stop\\\":\\\"Complete\\\",\\\"ran\\\":1,\\\"budget_reached\\\":false,\\\"detail\\\":\\\"\\\",\\\"seed\\\":null,\\\"stdout\\\":\\\"\\\",\\\"stderr\\\":\\\"\\\",\\\"rerun\\\":\\\"\\\",\\\"original\\\":\\\"\\\",\\\"reduced\\\":\\\"\\\",\\\"confirmations\\\":0,\\\"probes\\\":0,\\\"probe_limit\\\":0,\\\"steps\\\":0,\\\"edges\\\":0,\\\"milestones\\\":0,\\\"corpus\\\":0,\\\"events\\\":0,\\\"history\\\":[],\\\"frames\\\":[],\\\"cutover\\\":\\\"\\\"},\\\"cached\\\":false,\\\"replay_passed\\\":false},{\\\"name\\\":\\\"sample.adds two numbers\\\",\\\"id\\\":\\\"7:3\\\",\\\"depth\\\":0,\\\"reason\\\":\\\"Direct\\\",\\\"cone\\\":\\\"610a219ccab505f61ba809f78773aad74b30783a328d86a42391d1049445d122\\\",\\\"tier\\\":\\\"Pure\\\",\\\"process\\\":false,\\\"engine\\\":\\\"native\\\",\\\"limit_ms\\\":30000,\\\"first\\\":0,\\\"cases\\\":1,\\\"widths\\\":[],\\\"tape\\\":false,\\\"fibers\\\":false,\\\"refusal\\\":\\\"\\\",\\\"observation\\\":{\\\"engine\\\":\\\"native\\\",\\\"stop\\\":\\\"Complete\\\",\\\"ran\\\":1,\\\"budget_reached\\\":false,\\\"detail\\\":\\\"\\\",\\\"seed\\\":null,\\\"stdout\\\":\\\"\\\",\\\"stderr\\\":\\\"\\\",\\\"rerun\\\":\\\"\\\",\\\"original\\\":\\\"\\\",\\\"reduced\\\":\\\"\\\",\\\"confirmations\\\":0,\\\"probes\\\":0,\\\"probe_limit\\\":0,\\\"steps\\\":0,\\\"edges\\\":0,\\\"milestones\\\":0,\\\"corpus\\\":0,\\\"events\\\":0,\\\"history\\\":[],\\\"frames\\\":[],\\\"cutover\\\":\\\"\\\"},\\\"cached\\\":false,\\\"replay_passed\\\":false}],\\\"exclusions\\\":[{\\\"name\\\":\\\"sample.fetches the remote spec\\\",\\\"why\\\":\\\"needs the network; not available in sealed local runs\\\"}],\\\"refusals\\\":[],\\\"listed\\\":0,\\\"picked\\\":2,\\\"executed\\\":2,\\\"cached\\\":0,\\\"passed\\\":2,\\\"failed\\\":0,\\\"skipped\\\":1,\\\"refused\\\":0,\\\"omitted\\\":0,\\\"ok\\\":true,\\\"exit_code\\\":0}\\n\",\"raw_digest\":\"73d2200e68dbf88e5fca0bdd8279fb7cffcea04548c05df80baa5bc3145d7ef7\",\"route\":\"query-v2\",\"scope\":\"Workspace\",\"report_head\":\"999571e9f75effaf9270336e469e7a217c3621a35685cab5e7eea2a8ac3b46a5\",\"generation\":1,\"evaluated\":\"7eb95da762b4f7dbe987587e5d5db272ee20a2cb37159a6581501a2dab7c8dbd\",\"target\":\"x86_64-unknown-linux-gnu\",\"compiler_hash\":\"925c90d2bc9a3427b47b79c62882940ffb10ed966480abecd08139df9966cfdd\",\"source\":\"Default\",\"requested_engine\":\"auto\",\"release\":false,\"guard\":\"off\",\"sanitizer\":\"none\",\"listing\":false,\"picked\":2,\"executed\":2,\"cached\":0,\"passed\":2,\"failed\":0,\"skipped\":1,\"refused\":0,\"omitted\":0,\"ok\":true,\"exit_code\":0,\"tests\":[{\"name\":\"sample.adds negative numbers\",\"outcome\":\"passed\",\"stop\":\"Complete\",\"seed\":\"\",\"rerun\":\"\",\"detail\":\"\",\"cached\":false},{\"name\":\"sample.adds two numbers\",\"outcome\":\"passed\",\"stop\":\"Complete\",\"seed\":\"\",\"rerun\":\"\",\"detail\":\"\",\"cached\":false},{\"name\":\"sample.fetches the remote spec\",\"outcome\":\"skipped\",\"stop\":\"\",\"seed\":\"\",\"rerun\":\"\",\"detail\":\"needs the network; not available in sealed local runs\",\"cached\":false}]}",
+      "prev": "cb28e6b616bb85cd3620edf799e0ddd5b232734601bcac990bfcc436cfdf6e48",
+      "hash": "cec455727548879a6a87a362c12b1069b9e7afd25d90248d4d907bb8e73bfc72"
+    },
+    {
+      "seq": 4,
+      "kind": "policy",
+      "payload": "{\"policy\":\"attest.default/v0\",\"allow_skips\":true,\"allow_flaky\":false,\"verdict\":\"pass\",\"findings\":[\"skip-recorded: sample.fetches the remote spec: needs the network; not available in sealed local runs\"]}",
+      "prev": "cec455727548879a6a87a362c12b1069b9e7afd25d90248d4d907bb8e73bfc72",
+      "hash": "85a3d07a721295d008e834e48e28baf28c704d959a8ae4509677bdf6e0549426"
+    }
+  ],
+  "head": "85a3d07a721295d008e834e48e28baf28c704d959a8ae4509677bdf6e0549426",
+  "signature": {
+    "scheme": "none",
+    "public_key": "",
+    "signature": ""
+  }
+}

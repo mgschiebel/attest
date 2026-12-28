@@ -1,0 +1,10 @@
+namespace sample
+
+pub fn add(a: i64, b: i64) -> i64 { a + b }
+
+test "adds two numbers" { assert add(2, 2) == 4 }
+
+test "adds negative numbers" { assert add(-1, -1) == -2 }
+
+@skip("needs the network; not available in sealed local runs")
+test "fetches the remote spec" { assert false }

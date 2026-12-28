@@ -1,0 +1,5 @@
+namespace sample_fail
+
+test "fails on purpose so a bundle can seal an honest failure" {
+    assert 2u64 + 2u64 == 5u64
+}

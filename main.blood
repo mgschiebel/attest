@@ -1,0 +1,114 @@
+namespace attest
+
+/// Optional ed25519 seed, 64 lowercase hex characters. Kept in the environment so
+/// a key never lands in a command line, a shell history or a bundle.
+pub const SIGN_KEY_ENV: str = "ATTEST_SIGN_KEY"
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() {
+            usage()
+            fail std.Malformed { at: 0 }
+        }
+        if args[0] == "seal" {
+            seal_command(args)?
+        } else if args[0] == "verify" {
+            verify_command(args)?
+        } else {
+            usage()
+            fail std.Malformed { at: 0 }
+        }
+    }
+}
+
+fn seal_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+} {
+    let positional = Vec.new<str>()
+    let command = ""
+    let policy_name = ""
+    for i in 1..args.len() {
+        let arg = args[i]
+        if arg.starts_with("--policy=") {
+            policy_name = arg[9..].clone()
+        } else if arg.starts_with("--command=") {
+            command = arg[10..].clone()
+        } else if arg.starts_with("--") {
+            usage()
+            fail std.Malformed { at: 0 }
+        } else {
+            positional.push(arg.clone())
+        }
+    }
+    if positional.len() != 3u64 {
+        usage()
+        fail std.Malformed { at: 0 }
+    }
+    let dir = positional[0].clone()
+    let raw_path = positional[1].clone()
+    let out_path = positional[2].clone()
+
+    let raw = std.sys.Fs.read_text(raw_path)?
+    let tree = tree_digest(dir)?
+    let subject = SubjectPayload {
+        root: dir.clone(),
+        files: tree.files,
+        source_digest: tree.digest,
+        lock_digest: lock_digest(dir)?,
+    }
+    let run = RunPayload { command, compiler: TOOLCHAIN, env: env_facts() }
+    let policy = if policy_name.is_empty() || policy_name == "standard" {
+        Policy.standard()
+    } else if policy_name == "strict" {
+        Policy.strict()
+    } else if policy_name == "tolerant" {
+        Policy.tolerant()
+    } else {
+        usage()
+        fail std.Malformed { at: 0 }
+    }
+    let facts = Facts {
+        created_at: std.time.format_rfc3339(std.sys.Clock.wall()),
+        subject,
+        run,
+        raw,
+        policy,
+    }
+    let sealed = bundle(move facts)?
+    let out = if std.sys.Env.var(SIGN_KEY_ENV) is .Some(key) { sign_hex(sealed, key)? } else { sealed }
+
+    std.sys.write_text(out_path, std.json.format_pretty(std.json.encode(out))?)?
+    let policy_payload: PolicyPayload = std.json.decode(out.entries[4].payload)?
+    say("sealed ${out_path} policy=${policy_payload.verdict} head=${out.head} signature=${out.signature.scheme}")?
+}
+
+fn verify_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+} {
+    if args.len() != 2u64 {
+        usage()
+        fail std.Malformed { at: 0 }
+    }
+    let text = std.sys.Fs.read_text(args[1])?
+    let sealed: Bundle = std.json.decode(text)?
+    let report = verify(sealed)?
+    say(std.json.encode(report))?
+    if report.verdict != VERIFIED {
+        fail std.Malformed { at: 0 }
+    }
+}
+
+fn usage() needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("attest seal <dir> <raw.json> <bundle.json> [--command=CMD] [--policy=standard|strict|tolerant]")
+    std.sys.Stdio.eprintln("attest verify <bundle.json>")
+    std.sys.Stdio.eprintln("unsigned by default; set ${SIGN_KEY_ENV} to a 64-hex ed25519 seed to sign")
+}
+
+fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(std.bytes.of_str("${line}\n"))?
+}

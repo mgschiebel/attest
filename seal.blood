@@ -1,0 +1,93 @@
+namespace attest
+
+/// Everything a bundle is built from. `created_at` is passed in so sealing is a
+/// pure function of its inputs: the same facts seal to the same bytes.
+pub struct Facts {
+    created_at: str,
+    subject: SubjectPayload,
+    run: RunPayload,
+    raw: str,
+    policy: Policy,
+}
+
+/// Seals the recorded facts into the five-entry v0 chain. The index and the
+/// policy verdict are derived here, from the raw output, never supplied.
+pub fn bundle(move facts: Facts) -> Bundle fails { std.json.Bad } {
+    let Facts { created_at, subject, run, raw, policy } = facts
+    let header = HeaderPayload { format: FORMAT, created_at, producer: PRODUCER, toolchain: TOOLCHAIN }
+    let evidence = evidence_of(raw)?
+    let sealed_policy = evaluate(policy, evidence)
+
+    let parts = Vec.with_capacity<(str, str)>(5u64)
+    parts.push((KIND_HEADER, std.json.encode(header)))
+    parts.push((KIND_SUBJECT, std.json.encode(subject)))
+    parts.push((KIND_RUN, std.json.encode(run)))
+    parts.push((KIND_EVIDENCE, std.json.encode(evidence)))
+    parts.push((KIND_POLICY, std.json.encode(sealed_policy)))
+    Bundle.of(move parts)
+}
+
+@derive(std.Json)
+pub struct TreeDigest {
+    files: u64,
+    digest: str,
+}
+
+/// Digests a source tree deterministically: relative paths sorted, one
+/// `relpath \t file-digest \n` line each, hidden entries (`.git`, `.blood`, ...)
+/// left out. Nothing about the walk order can change the result.
+pub fn tree_digest(root: str) -> TreeDigest needs { std.sys.Fs } fails { std.sys.IoError } {
+    let paths = Vec.new<str>()
+    collect(root, "", mut paths)?
+    paths.sort()
+    let lines = std.bytes.Bytes.new()
+    for path in paths {
+        lines.push_str(path)
+        lines.push_byte(9u8)
+        lines.push_str(digest_bytes(std.sys.Fs.read(std.path.join(root, path))?))
+        lines.push_byte(10u8)
+    }
+    TreeDigest { files: paths.len(), digest: digest_bytes(lines.view_of()) }
+}
+
+fn collect(dir: str, prefix: str, mut out: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for entry in std.sys.Fs.list(dir)? {
+        if entry.hidden || entry.name.starts_with(".") {
+            continue
+        }
+        let rel = if prefix.is_empty() { entry.name.clone() } else { "${prefix}/${entry.name}" }
+        if entry.kind is .Dir {
+            collect(std.path.join(dir, entry.name), rel, mut out)?
+        } else if entry.kind is .File {
+            out.push(move rel)
+        }
+    }
+}
+
+pub fn lock_digest(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = std.path.join(root, "package.lock")
+    if std.sys.Fs.exists(path)? { digest_bytes(std.sys.Fs.read(path)?) } else { "" }
+}
+
+/// The environment facts sealed with a run: a fixed allowlist, sorted by key, so
+/// no secret can leak in and the order is deterministic. Unset keys are left out
+/// rather than written as empty, which keeps "unset" and "set to empty" apart.
+pub fn env_facts() -> Vec<str> needs { std.sys.Env } {
+    let keys = Vec.new<str>()
+    keys.push("BLOOD_NO_VERDICT_CACHE")
+    keys.push("BLOOD_OFFLINE")
+    keys.push("BLOOD_TEST_ALL_REACHING")
+    keys.push("BLOOD_TEST_CC")
+    keys.push("BLOOD_TEST_COHORT")
+    keys.push("BLOOD_TEST_TIMEOUT_MS")
+    keys.push("BLOOD_TEST_VM")
+    keys.push("BLOOD_TOOLCHAIN")
+    keys.sort()
+    let facts = Vec.new<str>()
+    for key in keys {
+        if std.sys.Env.var(key) is .Some(value) {
+            facts.push("${key}=${value}")
+        }
+    }
+    facts
+}

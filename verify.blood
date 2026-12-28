@@ -1,0 +1,178 @@
+namespace attest
+
+pub const VERIFIED: str = "verified"
+pub const REJECTED: str = "rejected"
+
+@derive(std.Json)
+pub struct Report {
+    /// "verified" only when nothing below objected.
+    verdict: str,
+    /// The sealed policy verdict ("pass", "incomplete" or "fail").
+    policy_verdict: str,
+    chain_ok: bool,
+    head_ok: bool,
+    index_ok: bool,
+    policy_ok: bool,
+    signature_ok: bool,
+    signature_scheme: str,
+    problems: Vec<Problem>,
+}
+
+/// Independent re-verification: recompute the chain, re-derive the index from the
+/// sealed raw output, re-run the policy, and check the signature if there is one.
+/// It never needs the run, the source tree or a network.
+pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
+    let problems = Vec.new<Problem>()
+    let chain_ok = true
+    let head_ok = true
+    let index_ok = true
+    let policy_ok = true
+    let signature_ok = true
+    let policy_verdict = ""
+
+    if bundle.format != FORMAT {
+        problems.push(problem("format", "header", "expected ${FORMAT}, found ${bundle.format}"))
+    }
+    if bundle.hash != HASH_ALG {
+        problems.push(problem("hash", "header", "expected ${HASH_ALG}, found ${bundle.hash}"))
+    }
+    if bundle.payload_encoding != PAYLOAD_ENCODING {
+        problems.push(problem(
+            "encoding",
+            "header",
+            "expected ${PAYLOAD_ENCODING}, found ${bundle.payload_encoding}",
+        ))
+    }
+
+    // Chain: every link must point at its predecessor and hash to its own bytes.
+    let prev = ""
+    let at = 0u64
+    for entry in bundle.entries {
+        if entry.seq != at {
+            chain_ok = false
+            problems.push(problem("seq", "entry ${at}", "found seq ${entry.seq}"))
+        }
+        if entry.prev != prev {
+            chain_ok = false
+            problems.push(problem("prev", "entry ${at}", "prev does not name the previous hash"))
+        }
+        let expect = chain_hash(entry.prev, entry.kind, entry.payload)
+        if entry.hash != expect {
+            chain_ok = false
+            problems.push(problem(
+                "hash",
+                "entry ${at} (${entry.kind})",
+                "computed ${expect}, stored ${entry.hash}",
+            ))
+        }
+        prev = entry.hash.clone()
+        at = at + 1u64
+    }
+    let head = if bundle.entries.is_empty() { "" } else { bundle.entries[bundle.entries.len() - 1u64].hash.clone() }
+    if bundle.head != head {
+        head_ok = false
+        problems.push(problem("head", "bundle", "head ${bundle.head} does not name the last entry ${head}"))
+    }
+
+    // Exactly the five v0 entries, in order.
+    let kinds = [KIND_HEADER, KIND_SUBJECT, KIND_RUN, KIND_EVIDENCE, KIND_POLICY]
+    if bundle.entries.len() != kinds.len() {
+        index_ok = false
+        problems.push(problem(
+            "entries",
+            "bundle",
+            "expected ${kinds.len()} entries, found ${bundle.entries.len()}",
+        ))
+    } else {
+        for i in 0..kinds.len() {
+            if bundle.entries[i].kind != kinds[i] {
+                index_ok = false
+                problems.push(problem("entry-order", "entry ${i}", "expected ${kinds[i]}, found ${bundle.entries[i].kind}"))
+            }
+        }
+    }
+
+    if bundle.entries.len() == kinds.len() && chain_ok {
+        let header: HeaderPayload = std.json.decode(bundle.entries[0].payload)?
+        let run: RunPayload = std.json.decode(bundle.entries[2].payload)?
+        let recorded: EvidencePayload = std.json.decode(bundle.entries[3].payload)?
+        let policy: PolicyPayload = std.json.decode(bundle.entries[4].payload)?
+        policy_verdict = policy.verdict.clone()
+
+        // The raw output must be the bytes that were sealed, and the index must be
+        // exactly what those bytes say.
+        if digest(recorded.raw) != recorded.raw_digest {
+            index_ok = false
+            problems.push(problem("raw-digest", "evidence", "sealed raw text does not match its digest"))
+        }
+        let derived = evidence_of(recorded.raw)?
+        if std.json.encode(derived) != std.json.encode(recorded) {
+            index_ok = false
+            problems.push(problem("index", "evidence", "sealed index disagrees with the sealed raw output"))
+        }
+        // The envelope must not disagree with itself. The tool's own output is the
+        // authority for target and compiler hash; the envelope only names them.
+        if header.toolchain != run.compiler {
+            index_ok = false
+            problems.push(problem(
+                "compiler",
+                "run",
+                "header toolchain ${header.toolchain} != run compiler ${run.compiler}",
+            ))
+        }
+        if derived.compiler_hash.is_empty() || derived.target.is_empty() {
+            index_ok = false
+            problems.push(problem("evidence", "evidence", "sealed output names no compiler hash or target"))
+        }
+
+        // Re-running the sealed policy over the sealed index must reproduce it.
+        let again = evaluate(Policy { id: policy.policy.clone(), allow_skips: policy.allow_skips, allow_flaky: policy.allow_flaky }, derived)
+        if std.json.encode(again) != std.json.encode(policy) {
+            policy_ok = false
+            problems.push(problem("policy", "policy", "sealed verdict and findings do not follow from the sealed index"))
+        }
+    }
+
+    // Optional signature over the head text; unsigned bundles stay valid.
+    if bundle.signature.scheme == SIGNATURE_ED25519 {
+        let key = std.enc.hex_decode_vec(bundle.signature.public_key)?
+        let sig = std.enc.hex_decode_vec(bundle.signature.signature)?
+        if key.len() != 32u64 || sig.len() != 64u64 {
+            signature_ok = false
+            problems.push(problem("signature", "signature", "expected a 32-byte key and a 64-byte signature"))
+        } else if !key_matches(key, bundle.signature.public_key) {
+            signature_ok = false
+            problems.push(problem("signature", "signature", "public key is malformed"))
+        } else {
+            let key32 = [0u8; 32]
+            for i in 0..32u64 {
+                key32[i] = key[i]
+            }
+            let check = std.crypto.ed25519_verify_bytes(key32, std.bytes.of_str(bundle.head), sig)
+            if check is .Invalid {
+                signature_ok = false
+                problems.push(problem("signature", "signature", "signature does not verify against the head"))
+            }
+        }
+    } else if bundle.signature.scheme != SIGNATURE_NONE {
+        signature_ok = false
+        problems.push(problem("signature", "signature", "unknown scheme ${bundle.signature.scheme}"))
+    }
+
+    let verdict = if problems.is_empty() { VERIFIED } else { REJECTED }
+    Report {
+        verdict,
+        policy_verdict,
+        chain_ok,
+        head_ok,
+        index_ok,
+        policy_ok,
+        signature_ok,
+        signature_scheme: bundle.signature.scheme.clone(),
+        problems,
+    }
+}
+
+fn key_matches(key: Vec<u8>, hex: str) -> bool {
+    key.len() == 32u64 && std.enc.is_lower_hex(hex) && hex.len() == 64u64
+}

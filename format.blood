@@ -1,0 +1,204 @@
+namespace attest
+
+/// Sealed-bundle format. See docs/bundle-format.md for the normative text.
+pub const FORMAT: str = "attest.bundle/v0"
+pub const HASH_ALG: str = "blake3-256"
+pub const PAYLOAD_ENCODING: str = "std.json-field-order-v0"
+pub const PRODUCER: str = "attest 0.0.1"
+
+/// Must match `toolchain` in package.blood; `package_tests.blood` checks it.
+pub const TOOLCHAIN: str = "0.0.25"
+
+pub const KIND_HEADER: str = "header"
+pub const KIND_SUBJECT: str = "subject"
+pub const KIND_RUN: str = "run"
+pub const KIND_EVIDENCE: str = "evidence"
+pub const KIND_POLICY: str = "policy"
+
+pub const PASSED: str = "passed"
+pub const FAILED: str = "failed"
+pub const BLOCKED: str = "blocked"
+pub const SKIPPED: str = "skipped"
+pub const FLAKY: str = "flaky"
+pub const NOT_RUN: str = "not_run"
+pub const UNKNOWN: str = "unknown"
+
+pub const VERDICT_PASS: str = "pass"
+pub const VERDICT_INCOMPLETE: str = "incomplete"
+pub const VERDICT_FAIL: str = "fail"
+
+pub const SIGNATURE_NONE: str = "none"
+pub const SIGNATURE_ED25519: str = "ed25519"
+
+/// One hash-chain link. `payload` holds the canonical JSON text of an entry's
+/// payload object, and `hash` covers those exact bytes: re-encoding a payload can
+/// never change what was sealed.
+@derive(std.Json)
+pub struct Entry {
+    seq: u64,
+    kind: str,
+    payload: str,
+    prev: str,
+    hash: str,
+}
+
+@derive(std.Json)
+pub struct Signature {
+    scheme: str,
+    public_key: str,
+    signature: str,
+}
+
+@derive(std.Json)
+pub struct Bundle {
+    format: str,
+    hash: str,
+    payload_encoding: str,
+    entries: Vec<Entry>,
+    head: str,
+    signature: Signature,
+}
+
+pub fn Signature.unsigned() -> Signature {
+    Signature { scheme: SIGNATURE_NONE, public_key: "", signature: "" }
+}
+
+/// Chain preimage: `prev` + LF + `kind` + LF + `payload`, all UTF-8, no trailing LF.
+/// An empty `prev` (the first entry) contributes only its LF.
+pub fn chain_hash(prev: str, kind: str, payload: str) -> str {
+    let pre = std.bytes.Bytes.new()
+    pre.push_str(prev)
+    pre.push_byte(10u8)
+    pre.push_str(kind)
+    pre.push_byte(10u8)
+    pre.push_str(payload)
+    std.enc.hex_32(std.hash.blake3(pre.view_of()))
+}
+
+pub fn digest(text: str) -> str {
+    std.enc.hex_32(std.hash.blake3(std.bytes.of_str(text)))
+}
+
+pub fn digest_bytes(bytes: [u8]) -> str {
+    std.enc.hex_32(std.hash.blake3(bytes))
+}
+
+/// Chains the parts in the order given. Callers pass a fixed order, so sealing the
+/// same parts twice is byte-identical.
+pub fn Bundle.of(move parts: Vec<(str, str)>) -> Bundle {
+    let entries = Vec.with_capacity<Entry>(parts.len())
+    let prev = ""
+    for pair in move parts {
+        let (kind, payload) = pair
+        let hash = chain_hash(prev, kind, payload)
+        let seq = entries.len()
+        entries.push(Entry { seq, kind, payload, prev: prev.clone(), hash: hash.clone() })
+        prev = hash
+    }
+    Bundle {
+        format: FORMAT,
+        hash: HASH_ALG,
+        payload_encoding: PAYLOAD_ENCODING,
+        entries,
+        head: prev,
+        signature: Signature.unsigned(),
+    }
+}
+
+@derive(std.Json)
+pub struct HeaderPayload {
+    format: str,
+    created_at: str,
+    producer: str,
+    toolchain: str,
+}
+
+@derive(std.Json)
+pub struct SubjectPayload {
+    /// Operator-supplied label; the digest, not this, identifies the subject.
+    root: str,
+    files: u64,
+    source_digest: str,
+    /// Digest of `package.lock`, or "" when the subject has none.
+    lock_digest: str,
+}
+
+/// What the operator declares about the run. The sealed `EvidencePayload` is the
+/// evidence; this is its envelope, and `command` is empty when not recorded.
+@derive(std.Json)
+pub struct RunPayload {
+    command: str,
+    /// The compiler version that produced the bundle; the tool's own hash is in
+    /// the sealed output and is what a re-run has to match.
+    compiler: str,
+    /// Sorted `KEY=VALUE` facts from a fixed allowlist.
+    env: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct TestRow {
+    name: str,
+    outcome: str,
+    /// The tool's own `observation.stop`, kept verbatim so an auditor can map it.
+    stop: str,
+    /// Decimal seed, or "" when the run carried none.
+    seed: str,
+    rerun: str,
+    /// Failure text or skip/refusal reason, verbatim.
+    detail: str,
+    /// True when the runner reused a cached verdict instead of executing the test.
+    cached: bool,
+}
+
+@derive(std.Json)
+pub struct EvidencePayload {
+    /// The `blood test --json` output, sealed verbatim.
+    raw: str,
+    raw_digest: str,
+    route: str,
+    scope: str,
+    report_head: str,
+    generation: u64,
+    evaluated: str,
+    target: str,
+    compiler_hash: str,
+    /// `Default`, `Replay` or whatever the tool reported.
+    source: str,
+    requested_engine: str,
+    release: bool,
+    guard: str,
+    sanitizer: str,
+    /// True when the tool only listed tests and executed none.
+    listing: bool,
+    picked: u64,
+    executed: u64,
+    cached: u64,
+    passed: u64,
+    failed: u64,
+    skipped: u64,
+    refused: u64,
+    omitted: u64,
+    ok: bool,
+    exit_code: i64,
+    tests: Vec<TestRow>,
+}
+
+@derive(std.Json)
+pub struct PolicyPayload {
+    policy: str,
+    allow_skips: bool,
+    allow_flaky: bool,
+    verdict: str,
+    findings: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct Problem {
+    code: str,
+    at: str,
+    detail: str,
+}
+
+pub fn problem(code: str, at: str, detail: str) -> Problem {
+    Problem { code: code.clone(), at: at.clone(), detail: detail.clone() }
+}

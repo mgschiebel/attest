@@ -1,0 +1,30 @@
+namespace attest
+
+/// Signing is optional and sits behind this one call: anything that can produce
+/// an ed25519 signature over the head text can seal a bundle, so a KMS or
+/// hardware signer can replace it without touching the format.
+/// Blood's crypto is pre-alpha and unaudited: a signature is tamper evidence, not
+/// a compliance claim, and unsigned bundles stay fully verifiable without it.
+pub fn sign(move bundle: Bundle, seed: [u8; 32]) -> Bundle {
+    let signature = std.enc.hex_str(std.crypto.ed25519_sign_bytes(seed, std.bytes.of_str(bundle.head)))
+    Bundle {
+        signature: Signature {
+            scheme: SIGNATURE_ED25519,
+            public_key: std.enc.hex_32(std.crypto.ed25519_public(seed)),
+            signature,
+        },
+        ..bundle
+    }
+}
+
+pub fn sign_hex(move bundle: Bundle, seed_hex: str) -> Bundle fails { std.Malformed } {
+    let raw = std.enc.hex_decode_vec(seed_hex)?
+    if raw.len() != 32u64 {
+        fail std.Malformed { at: 0 }
+    }
+    let seed = [0u8; 32]
+    for i in 0..32u64 {
+        seed[i] = raw[i]
+    }
+    sign(move bundle, seed)
+}
