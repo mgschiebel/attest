@@ -1,36 +1,36 @@
-# Attest sealed bundle format v0
+# Attest sealed bundle format v1
 
-*Status: pre-alpha, format v0. Sealed bundles are the audit evidence this project
-produces; treat the rules below as the contract, not the current implementation.*
+*Status: pre-alpha, format v1. Sealed bundles are the audit evidence this project
+produces; treat the rules below as the contract, not the current implementation. v0 was an
+internal pre-release layout with five entries and no control mapping; it is superseded and
+never shipped.*
 
-`attest` turns one `blood test --json` run into a sealed bundle: a JSON document with a
-hash chain over the recorded facts, the tool output kept verbatim, a parsed index, and a
-control-mapped policy verdict. Anyone can re-verify a bundle from the file alone, and
-re-run the tests it names.
+`attest` turns one `blood test --json` run into a sealed bundle: a JSON document with a hash
+chain over the recorded facts, the tool output kept verbatim, a parsed index, a control
+mapping and a policy verdict. Anyone can re-verify a bundle from the file alone, and re-run
+the tests it names.
 
 ## What this proves, and what it does not
 
 A bundle proves that:
 
-- the enclosed `blood test --json` text is byte-for-byte the text that was sealed,
-  because it is hashed inside the chain;
-- the parsed index, counts and policy verdict follow from that text, because a verifier
-  re-derives all three and compares;
+- the enclosed `blood test --json` text is byte-for-byte the text that was sealed, because
+  it is hashed inside the chain;
+- the parsed index, the control mapping and the policy verdict follow from that text,
+  because a verifier re-derives all three and compares;
 - no entry was inserted, dropped, reordered or edited after sealing, because each entry's
   hash covers the previous hash, its kind and its exact payload bytes;
 - optionally, who sealed it, if it carries an ed25519 signature over the head.
 
 A bundle does **not** prove, and this format never claims:
 
-- that the source tree or the tests were what the operator declared — the source digest
-  and command line are operator-supplied envelope facts, not proof. An auditor compares
-  them against the tree they were given;
-- when the tests ran. `created_at` is the seal time; a run's own start/finish times are not
-  in `blood test --json`, so v0 records none rather than inventing them;
+- that the source tree or the tests were what the operator declared — the source digest and
+  command line are operator-supplied envelope facts, not proof. An auditor compares them
+  against the tree they were given;
 - that the tests are strong, adequate or honest in intent. That is why allowed outcomes,
-  findings and test-writing goals are part of the format rather than an afterthought;
-- regulatory compliance. A control mapping shows coverage and gaps for an auditor; it is
-  evidence, never a certification.
+  findings, gaps and test-writing goals are part of the format rather than an afterthought;
+- regulatory compliance. A control mapping shows coverage, failures and gaps for an
+  auditor; it is evidence, never a certification.
 
 Signing is optional. Blood's crypto (`std.crypto`, BLAKE3 in `std.hash`) is pre-alpha and
 unaudited, so a signature is additional tamper evidence today, not a legal assurance.
@@ -44,8 +44,9 @@ The single source of truth is the output of
 blood test --json
 ```
 
-captured verbatim into the bundle's `evidence` payload as `raw`. Field names and their
-meaning are Blood's, not ours. v0 reads:
+captured verbatim into the bundle's `evidence` payload as `raw`. `attest run` executes
+exactly that command; `attest seal` accepts a recorded output instead. Field names and
+their meaning are Blood's, not ours. v1 reads:
 
 | Field | Use |
 |---|---|
@@ -60,14 +61,14 @@ meaning are Blood's, not ours. v0 reads:
 | `refusals[]` | per-test `name`, `why` (why the runner refused it) |
 
 Unknown fields are ignored by the reader and preserved inside `raw`, so a newer Blood can
-add fields without breaking v0, and nothing it reports is lost. Unknown `stop` values are
+add fields without breaking v1, and nothing it reports is lost. Unknown `stop` values are
 recorded as `unknown`, never guessed into a pass.
 
 ## Bundle layout
 
 ```json
 {
-  "format": "attest.bundle/v0",
+  "format": "attest.bundle/v1",
   "hash": "blake3-256",
   "payload_encoding": "std.json-field-order-v0",
   "entries": [
@@ -75,14 +76,15 @@ recorded as `unknown`, never guessed into a pass.
     { "seq": 1, "kind": "subject",  "payload": "...", "prev": "<entry 0 hash>", "hash": "<hex>" },
     { "seq": 2, "kind": "run",      "payload": "...", "prev": "<entry 1 hash>", "hash": "<hex>" },
     { "seq": 3, "kind": "evidence", "payload": "...", "prev": "<entry 2 hash>", "hash": "<hex>" },
-    { "seq": 4, "kind": "policy",   "payload": "...", "prev": "<entry 3 hash>", "hash": "<hex>" }
+    { "seq": 4, "kind": "controls", "payload": "...", "prev": "<entry 3 hash>", "hash": "<hex>" },
+    { "seq": 5, "kind": "policy",   "payload": "...", "prev": "<entry 4 hash>", "hash": "<hex>" }
   ],
-  "head": "<entry 4 hash>",
+  "head": "<entry 5 hash>",
   "signature": { "scheme": "none", "public_key": "", "signature": "" }
 }
 ```
 
-Exactly five entries, in this order. A `payload` is a **string** holding the canonical
+Exactly six entries, in this order. A `payload` is a **string** holding the canonical
 JSON text of that entry's payload object: the chain hashes the exact bytes written, so
 re-encoding a payload can never change what was sealed. Pretty-printing the outer document
 is allowed and changes nothing; verification parses it first.
@@ -92,8 +94,10 @@ is allowed and changes nothing; verification parses it first.
 `header`
 
 ```json
-{ "format": "attest.bundle/v0", "created_at": "<RFC 3339 UTC>", "producer": "attest 0.0.1", "toolchain": "0.0.25" }
+{ "format": "attest.bundle/v1", "created_at": "<RFC 3339 UTC>", "producer": "attest 0.1.0", "toolchain": "0.0.25" }
 ```
+
+`created_at` is the seal time, read from the clock once and passed in as data.
 
 `subject`
 
@@ -110,11 +114,18 @@ when the subject has none.
 `run`
 
 ```json
-{ "command": "<declared command line, or \"\">", "compiler": "0.0.25", "env": ["BLOOD_TEST_VM=1"] }
+{
+  "command": "blood test --json", "compiler": "0.0.25", "env": ["BLOOD_TEST_VM=1"],
+  "started_at": "<RFC 3339 UTC>", "finished_at": "<RFC 3339 UTC>", "exit_code": 1
+}
 ```
 
-`env` holds `KEY=VALUE` facts from a fixed allowlist (`BLOOD_*` test switches plus
-`BLOOD_TOOLCHAIN`), sorted, unset keys omitted. Secrets are not collected.
+`started_at`, `finished_at` and `exit_code` are what `attest run` observed around the child
+process (`exit_code` is `128 + signal` when it was killed, `-1` when unknown). They are `""`
+and `null` for a bundle sealed from recorded output, because the tool's own output carries
+no run timestamps and this format does not invent them. The tool's exit code is in the
+sealed evidence either way. `env` holds `KEY=VALUE` facts from a fixed allowlist
+(`BLOOD_*` test switches plus `BLOOD_TOOLCHAIN`), sorted, unset keys omitted; no secrets.
 
 `evidence` — the index derived from `raw`, plus the raw text:
 
@@ -137,6 +148,24 @@ when the subject has none.
 `tests` lists `choices[]` in the order reported, then `exclusions[]`, then `refusals[]`.
 Each row keeps the tool's own `stop` verbatim beside the mapped `outcome`, and `detail`
 holds the failure text or the skip/refusal reason.
+
+`controls` — the catalog mapped onto the index:
+
+```json
+{
+  "catalog": "attest.starter", "version": "0.1.0",
+  "controls": [
+    { "id": "GDPR-32.1.d", "framework": "GDPR", "title": "Regular testing of measures",
+      "requirement": "Art. 32(1)(d): ...", "tests": ["flipped byte", "dropped entry"],
+      "status": "covered",
+      "evidence": ["attest.one flipped byte in a sealed entry is rejected=passed"] }
+  ]
+}
+```
+
+The control definitions, their patterns and their results are copied into the bundle, so a
+verifier needs neither the catalog file nor the internet. `catalog` and `version` are `""`
+when the run was sealed without a catalog: an empty mapping, not a claim of coverage.
 
 `policy` — the verdict sealed with the bundle:
 
@@ -162,7 +191,8 @@ is no trailing separator. `head` names the last entry's hash; the optional signa
 - Entry kinds, order and count are fixed by the format.
 - Payload JSON is `std.json.encode` of a struct: field declaration order, no whitespace, no
   maps, no floats. The same facts therefore always seal to the same payload bytes.
-- Paths are sorted; environment facts are sorted and allowlisted.
+- Paths are sorted; environment facts are sorted and allowlisted; controls keep catalog
+  order and their evidence keeps index order.
 - `created_at` is an input, not a clock read inside the sealer, so re-sealing identical
   facts is byte-identical. The CLI reads the clock once and passes it in.
 - Verification never sorts, normalises or re-encodes anything: it recomputes from stored
@@ -180,17 +210,19 @@ is no trailing separator. `head` names the last entry's hash; the optional signa
 
 Checks, in order (each failure adds a `problem` with a `code`):
 
-1. `format`, `hash`, `encoding` name v0 and its algorithms.
+1. `format`, `hash`, `encoding` name v1 and its algorithms.
 2. `seq` ascending from 0; `prev` names the previous hash; `hash` recomputes from
    `prev`, `kind` and `payload`.
 3. `head` names the last entry's hash.
-4. Exactly the five entries, in the documented order.
+4. Exactly the six entries, in the documented order.
 5. `raw_digest` matches blake3 of `raw`; re-deriving the index from `raw` reproduces the
    sealed index exactly; the envelope agrees with itself (header toolchain vs run compiler;
    compiler hash and target present).
-6. Re-running the sealed policy over the sealed index reproduces the sealed verdict and
+6. Re-running the sealed control mapping over the sealed index reproduces every control's
+   status and evidence.
+7. Re-running the sealed policy over the sealed index reproduces the sealed verdict and
    findings.
-7. If `signature.scheme` is `ed25519`: hex lengths, then the signature over the head text.
+8. If `signature.scheme` is `ed25519`: hex lengths, then the signature over the head text.
    `none` is valid and `signature_ok` is true.
 
 `verdict` is `verified` only when `problems` is empty. The process exits 0 when verified and
@@ -229,7 +261,39 @@ The policy is sealed with the bundle, so a reader can see which exceptions were 
   accepted exception is still named in `findings`.
 
 Policies shipped: `standard` (reasoned skips allowed, flaky not), `strict` (neither),
-`tolerant` (both). `attest seal --policy=<name>` picks one; the id and flags are sealed.
+`tolerant` (both). `attest seal` and `attest run` take `--policy=<name>`; the id and flags
+are sealed.
+
+## Control mapping
+
+Controls are **data**, not code: a catalog is a JSON file, and adding a framework needs no
+Blood change.
+
+```json
+{
+  "catalog": "attest.starter",
+  "version": "0.1.0",
+  "controls": [
+    { "id": "GDPR-32.1.d", "framework": "GDPR", "title": "Regular testing of measures",
+      "requirement": "Art. 32(1)(d): ...", "tests": ["flipped byte", "dropped entry"] }
+  ]
+}
+```
+
+- `tests` are case-sensitive substrings of the test name, so a control can cover a family of
+  tests without copying every name. An empty list is a known gap, and stays visible.
+- A control is `failed` if any mapped test is `failed`, `blocked` or `unknown`;
+  `incomplete` if a mapped test is `skipped`, `flaky`, `cached` or `not_run`; `covered` only
+  when every mapped test actually passed; `not_covered` when nothing matches.
+- Control status is independent of the policy verdict on purpose: a green suite with an
+  unmapped control reports the gap instead of hiding it.
+- `attest seal` and `attest run` take `--catalog=<file>`; the mapping, patterns and results
+  are sealed into the `controls` entry, so a verifier re-derives them without the file.
+
+`catalog/starter.json` is the starting catalog: eight GDPR and PCI DSS controls, mapped to
+this repository's own suite where it has tests and left empty (honest gaps) where it does
+not. Copy it, point the patterns at your tests, and grow it. Gap reporting is the point; a
+catalog that covers everything on day one is a catalog nobody checked.
 
 ## Test-writing goals (agent-facing)
 
@@ -245,12 +309,24 @@ These rules are the point of the format; the tool exists to make them checkable:
    reason. A missing attestation is honest; a faked pass is not.
 5. Do not claim a passing state without a sealed bundle that a verifier accepts.
 
-## Control mapping
+## The CLI
 
-Deferred to the next format step, on purpose: control ids, requirement text, test ids and
-coverage expectations will be data, referenced from the `policy` entry (or a sibling
-`controls` entry in a later format version), and the report will show coverage, failures and
-gaps per control. v0 keeps the chain, the index and the outcome policy stable underneath it.
+```sh
+# run the fixed evidence command in a package and seal the result
+attest run <dir> <bundle.json> [--policy=standard|strict|tolerant] [--catalog=FILE]
+
+# seal output that was recorded elsewhere
+attest seal <dir> <raw.json> <bundle.json> [--command=CMD] [--policy=...] [--catalog=FILE]
+
+# re-verify from the file alone; exit 0 verified, 1 rejected
+attest verify <bundle.json>
+```
+
+`attest run` executes `blood test --json` from `PATH` with `<dir>` as the working directory,
+captures stdout as the evidence and records the observed start time, finish time and exit
+code. stderr is not evidence: the tool's contract puts the report on stdout. A non-zero test
+exit is sealed, not treated as a tool failure; an unparseable stdout is an error.
+Set `ATTEST_SIGN_KEY` to a 64-hex ed25519 seed to sign.
 
 ## Reproducing the fixtures
 
@@ -267,17 +343,19 @@ gaps per control. v0 keeps the chain, the index and the outcome policy stable un
 `test-json-flaky-replay.json` shows the runner's own flaky signal: `replay_passed: true`
 and `stop: Complete` together mean "this case failed before and passes on replay".
 
-`fixtures/golden/pass.bundle.json` is the sealed bundle of the first one, checked in so the
-format's stability across sessions is itself tested:
+`fixtures/golden/self.bundle.json` and `self-signed.bundle.json` are `attest run` recordings
+of this repository's own suite, sealed with the starter catalog (unsigned, and signed with
+the documented test key `0707...07`). They are checked in so the format's stability across
+sessions is itself tested:
 
 ```sh
-blood run attest.main -- verify fixtures/golden/pass.bundle.json
-blood run attest.main -- seal fixtures/sample fixtures/raw/test-json-pass.json /tmp/pass.bundle.json --command="blood test --json"
+blood run attest.main -- verify fixtures/golden/self.bundle.json
+BLOOD_NO_VERDICT_CACHE=1 blood run attest.main -- run . /tmp/self.bundle.json --catalog=catalog/starter.json
 ```
 
 ## Versioning
 
-The format id is `attest.bundle/v0`. Any change to the preimage, the entry set, a payload's
-fields or the outcome vocabulary bumps it (`v1`), and verifiers keep reading `v0` bundles as
+The format id is `attest.bundle/v1`. Any change to the preimage, the entry set, a payload's
+fields or the outcome vocabulary bumps it (`v2`), and verifiers keep reading `v1` bundles as
 long as they claim to. Adding a field to an existing payload is also a version bump: a
 strict verifier compares re-derived payloads, so silent additions would read as tampering.

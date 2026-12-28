@@ -1,0 +1,62 @@
+{
+  "catalog": "attest.starter",
+  "version": "0.1.0",
+  "controls": [
+    {
+      "id": "GDPR-32.1.a",
+      "framework": "GDPR",
+      "title": "Access control",
+      "requirement": "Art. 32(1)(a): confidentiality of processing systems and services, including access control and least privilege.",
+      "tests": []
+    },
+    {
+      "id": "GDPR-32.1.b",
+      "framework": "GDPR",
+      "title": "Confidentiality and integrity of evidence",
+      "requirement": "Art. 32(1)(b): ongoing confidentiality, integrity, availability and resilience of processing systems, with encryption where appropriate.",
+      "tests": ["signed and unsigned"]
+    },
+    {
+      "id": "GDPR-32.1.d",
+      "framework": "GDPR",
+      "title": "Regular testing of measures",
+      "requirement": "Art. 32(1)(d): a process for regularly testing, assessing and evaluating the effectiveness of technical and organisational measures.",
+      "tests": ["flipped byte", "dropped entry", "re-sealed index"]
+    },
+    {
+      "id": "GDPR-30",
+      "framework": "GDPR",
+      "title": "Records of processing",
+      "requirement": "Art. 30: records of processing activities, kept complete and tamper-evident.",
+      "tests": ["index maps every honest outcome", "byte-identical"]
+    },
+    {
+      "id": "PCI-10.2",
+      "framework": "PCI DSS",
+      "title": "Audit logs",
+      "requirement": "Req 10.2: audit logs record access, actions and outcomes, and are protected from modification.",
+      "tests": ["honest non-green", "cached verdict"]
+    },
+    {
+      "id": "PCI-11.3",
+      "framework": "PCI DSS",
+      "title": "Regular security testing",
+      "requirement": "Req 11.3: internal and external vulnerability scans and penetration testing on a defined cadence.",
+      "tests": []
+    },
+    {
+      "id": "PCI-6.2",
+      "framework": "PCI DSS",
+      "title": "Secure bespoke software",
+      "requirement": "Req 6.2: bespoke software is developed securely, with code review and change control.",
+      "tests": ["golden bundle"]
+    },
+    {
+      "id": "PCI-8.3",
+      "framework": "PCI DSS",
+      "title": "Authentication strength",
+      "requirement": "Req 8.3: strong authentication for all users with access to the cardholder data environment.",
+      "tests": []
+    }
+  ]
+}

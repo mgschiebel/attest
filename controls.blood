@@ -1,0 +1,128 @@
+namespace attest
+
+/// A control-mapping catalog is data, not code: frameworks and their controls live in
+/// a JSON file, so adding GDPR, PCI DSS or an in-house set needs no Blood change.
+/// Each control lists test-name patterns (case-sensitive substrings of the test name);
+/// the mapped tests and their outcomes come only from the sealed index.
+@derive(std.Json)
+pub struct CatalogEntry {
+    id: str = "",
+    framework: str = "",
+    title: str = "",
+    /// The requirement text, quoted or paraphrased, for the auditor reading the bundle.
+    requirement: str = "",
+    tests: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct Catalog {
+    catalog: str = "",
+    version: str = "",
+    controls: Vec<CatalogEntry>,
+}
+
+@derive(std.Json)
+pub struct ControlRow {
+    /// Copied from the catalog so the bundle is self-contained and re-checkable.
+    id: str,
+    framework: str,
+    title: str,
+    requirement: str,
+    tests: Vec<str>,
+    /// `covered`, `incomplete`, `failed` or `not_covered`.
+    status: str,
+    /// One `name=outcome` entry per matched test, in index order.
+    evidence: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct ControlsPayload {
+    /// "" when the run was sealed without a catalog: an empty mapping, not a claim.
+    catalog: str,
+    version: str,
+    controls: Vec<ControlRow>,
+}
+
+pub const COVERED: str = "covered"
+pub const INCOMPLETE: str = "incomplete"
+pub const CONTROL_FAILED: str = "failed"
+pub const NOT_COVERED: str = "not_covered"
+
+pub fn catalog_of(text: str) -> Catalog fails { std.json.Bad } {
+    std.json.decode(text)?
+}
+
+/// Maps the catalog onto the index. A control is `failed` if any mapped test failed,
+/// was blocked or hit an unknown stop; `incomplete` if a mapped test was skipped,
+/// flaky, cached or never ran; `covered` only when every mapped test actually passed;
+/// and `not_covered` when no test name matches, which is a gap and stays one.
+pub fn controls_of(catalog: Catalog, evidence: EvidencePayload) -> ControlsPayload {
+    let controls = Vec.with_capacity<ControlRow>(catalog.controls.len())
+    for entry in catalog.controls {
+        let evidence_rows = Vec.new<str>()
+        let failed = false
+        let incomplete = false
+        for row in evidence.tests {
+            if matches_any(entry.tests, row.name) {
+                evidence_rows.push("${row.name}=${row.outcome}")
+                if row.outcome == FAILED || row.outcome == BLOCKED || row.outcome == UNKNOWN {
+                    failed = true
+                } else if row.outcome != PASSED || row.cached {
+                    incomplete = true
+                }
+            }
+        }
+        let status = if evidence_rows.is_empty() {
+            NOT_COVERED
+        } else if failed {
+            CONTROL_FAILED
+        } else if incomplete {
+            INCOMPLETE
+        } else {
+            COVERED
+        }
+        controls.push(ControlRow {
+            id: entry.id.clone(),
+            framework: entry.framework.clone(),
+            title: entry.title.clone(),
+            requirement: entry.requirement.clone(),
+            tests: entry.tests.clone(),
+            status,
+            evidence: evidence_rows,
+        })
+    }
+    ControlsPayload { catalog: catalog.catalog.clone(), version: catalog.version.clone(), controls }
+}
+
+fn matches_any(patterns: Vec<str>, name: str) -> bool {
+    for pattern in patterns {
+        if !pattern.is_empty() && name.contains(pattern) {
+            return true
+        }
+    }
+    false
+}
+
+/// One line an operator can paste into a report: coverage, failures, gaps.
+pub fn summary(controls: ControlsPayload) -> str {
+    let total = controls.controls.len()
+    let covered = 0u64
+    let incomplete = 0u64
+    let failed = 0u64
+    let gaps = 0u64
+    for row in controls.controls {
+        if row.status == COVERED {
+            covered = covered + 1u64
+        } else if row.status == INCOMPLETE {
+            incomplete = incomplete + 1u64
+        } else if row.status == CONTROL_FAILED {
+            failed = failed + 1u64
+        } else {
+            gaps = gaps + 1u64
+        }
+    }
+    if total == 0u64 {
+        return "controls=none"
+    }
+    "controls=${covered}/${total} covered, ${incomplete} incomplete, ${failed} failed, ${gaps} gaps"
+}

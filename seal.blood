@@ -7,22 +7,26 @@ pub struct Facts {
     subject: SubjectPayload,
     run: RunPayload,
     raw: str,
+    catalog: Catalog,
     policy: Policy,
 }
 
-/// Seals the recorded facts into the five-entry v0 chain. The index and the
-/// policy verdict are derived here, from the raw output, never supplied.
+/// Seals the recorded facts into the six-entry chain. The index, the control
+/// mapping and the policy verdict are derived here, from the raw output, never
+/// supplied.
 pub fn bundle(move facts: Facts) -> Bundle fails { std.json.Bad } {
-    let Facts { created_at, subject, run, raw, policy } = facts
+    let Facts { created_at, subject, run, raw, catalog, policy } = facts
     let header = HeaderPayload { format: FORMAT, created_at, producer: PRODUCER, toolchain: TOOLCHAIN }
     let evidence = evidence_of(raw)?
+    let controls = controls_of(catalog, evidence)
     let sealed_policy = evaluate(policy, evidence)
 
-    let parts = Vec.with_capacity<(str, str)>(5u64)
+    let parts = Vec.with_capacity<(str, str)>(6u64)
     parts.push((KIND_HEADER, std.json.encode(header)))
     parts.push((KIND_SUBJECT, std.json.encode(subject)))
     parts.push((KIND_RUN, std.json.encode(run)))
     parts.push((KIND_EVIDENCE, std.json.encode(evidence)))
+    parts.push((KIND_CONTROLS, std.json.encode(controls)))
     parts.push((KIND_POLICY, std.json.encode(sealed_policy)))
     Bundle.of(move parts)
 }

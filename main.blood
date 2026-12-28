@@ -4,6 +4,10 @@ namespace attest
 /// a key never lands in a command line, a shell history or a bundle.
 pub const SIGN_KEY_ENV: str = "ATTEST_SIGN_KEY"
 
+/// What `attest run` executes. Fixed on purpose: the sealed evidence must come from
+/// one known command, not from whatever a caller typed.
+pub const TEST_COMMAND: str = "blood test --json"
+
 pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     provide { std.sys.Host } {
         let args = std.os.args()
@@ -13,6 +17,8 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
         }
         if args[0] == "seal" {
             seal_command(args)?
+        } else if args[0] == "run" {
+            run_command(args)?
         } else if args[0] == "verify" {
             verify_command(args)?
         } else {
@@ -22,7 +28,14 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     }
 }
 
-fn seal_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails {
+struct Inputs {
+    positional: Vec<str>,
+    command: str,
+    policy: Policy,
+    catalog: Catalog,
+}
+
+fn parse_inputs(args: Vec<str>, want: u64) -> Inputs needs { std.sys.Fs, std.sys.Stdio } fails {
     std.sys.IoError,
     std.Malformed,
     std.json.Bad,
@@ -30,12 +43,15 @@ fn seal_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Clock, std.sys.Env, 
     let positional = Vec.new<str>()
     let command = ""
     let policy_name = ""
+    let catalog_path = ""
     for i in 1..args.len() {
         let arg = args[i]
         if arg.starts_with("--policy=") {
             policy_name = arg[9..].clone()
         } else if arg.starts_with("--command=") {
             command = arg[10..].clone()
+        } else if arg.starts_with("--catalog=") {
+            catalog_path = arg[10..].clone()
         } else if arg.starts_with("--") {
             usage()
             fail std.Malformed { at: 0 }
@@ -43,23 +59,10 @@ fn seal_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Clock, std.sys.Env, 
             positional.push(arg.clone())
         }
     }
-    if positional.len() != 3u64 {
+    if positional.len() != want {
         usage()
         fail std.Malformed { at: 0 }
     }
-    let dir = positional[0].clone()
-    let raw_path = positional[1].clone()
-    let out_path = positional[2].clone()
-
-    let raw = std.sys.Fs.read_text(raw_path)?
-    let tree = tree_digest(dir)?
-    let subject = SubjectPayload {
-        root: dir.clone(),
-        files: tree.files,
-        source_digest: tree.digest,
-        lock_digest: lock_digest(dir)?,
-    }
-    let run = RunPayload { command, compiler: TOOLCHAIN, env: env_facts() }
     let policy = if policy_name.is_empty() || policy_name == "standard" {
         Policy.standard()
     } else if policy_name == "strict" {
@@ -70,19 +73,105 @@ fn seal_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Clock, std.sys.Env, 
         usage()
         fail std.Malformed { at: 0 }
     }
+    let catalog = if catalog_path.is_empty() {
+        Catalog { catalog: "", version: "", controls: Vec.new<CatalogEntry>() }
+    } else {
+        catalog_of(std.sys.Fs.read_text(catalog_path)?)?
+    }
+    Inputs { positional, command, policy, catalog }
+}
+
+fn seal_command(args: Vec<str>) needs {
+    std.sys.Fs,
+    std.sys.Clock,
+    std.sys.Env,
+    std.sys.Stdio,
+} fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+} {
+    let inputs = parse_inputs(args, 3u64)?
+    let dir = inputs.positional[0].clone()
+    let raw = std.sys.Fs.read_text(inputs.positional[1].clone())?
+    let run = RunPayload {
+        command: inputs.command.clone(),
+        compiler: TOOLCHAIN,
+        env: env_facts(),
+        started_at: "",
+        finished_at: "",
+    }
+    seal_to(dir, move raw, move run, move inputs.catalog, move inputs.policy, inputs.positional[2].clone())?
+}
+
+fn run_command(args: Vec<str>) needs {
+    std.sys.Fs,
+    std.sys.Clock,
+    std.sys.Env,
+    std.sys.Stdio,
+    std.sys.Process,
+} fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+} {
+    let inputs = parse_inputs(args, 2u64)?
+    let dir = inputs.positional[0].clone()
+    let out_path = inputs.positional[1].clone()
+
+    let blood_args = Vec.new<str>()
+    blood_args.push("test")
+    blood_args.push("--json")
+    let command = std.sys.Command { args: blood_args, cwd: dir.clone(), ..std.sys.command("blood") }
+    let started_at = std.time.format_rfc3339(std.sys.Clock.wall())
+    let output = std.sys.Process.run_status(command)?
+    let finished_at = std.time.format_rfc3339(std.sys.Clock.wall())
+
+    let run = RunPayload {
+        command: TEST_COMMAND.clone(),
+        compiler: TOOLCHAIN,
+        env: env_facts(),
+        started_at,
+        finished_at,
+        exit_code: Option.Some(exit_code_of(output.status)),
+    }
+    seal_to(dir, move output.stdout, move run, move inputs.catalog, move inputs.policy, out_path)?
+}
+
+fn seal_to(
+    dir: str,
+    move raw: str,
+    move run: RunPayload,
+    move catalog: Catalog,
+    move policy: Policy,
+    out_path: str,
+) needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+} {
+    let tree = tree_digest(dir)?
+    let subject = SubjectPayload {
+        root: dir.clone(),
+        files: tree.files,
+        source_digest: tree.digest,
+        lock_digest: lock_digest(dir)?,
+    }
     let facts = Facts {
         created_at: std.time.format_rfc3339(std.sys.Clock.wall()),
         subject,
         run,
         raw,
+        catalog,
         policy,
     }
     let sealed = bundle(move facts)?
     let out = if std.sys.Env.var(SIGN_KEY_ENV) is .Some(key) { sign_hex(sealed, key)? } else { sealed }
 
     std.sys.write_text(out_path, std.json.format_pretty(std.json.encode(out))?)?
-    let policy_payload: PolicyPayload = std.json.decode(out.entries[4].payload)?
-    say("sealed ${out_path} policy=${policy_payload.verdict} head=${out.head} signature=${out.signature.scheme}")?
+    let controls: ControlsPayload = std.json.decode(out.entries[4].payload)?
+    let policy_payload: PolicyPayload = std.json.decode(out.entries[5].payload)?
+    say("sealed ${out_path} policy=${policy_payload.verdict} ${summary(controls)} head=${out.head} signature=${out.signature.scheme}")?
 }
 
 fn verify_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails {
@@ -103,8 +192,17 @@ fn verify_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails {
     }
 }
 
+fn exit_code_of(status: std.sys.Exit) -> i64 {
+    match status {
+        .Code { code } => code.to_i64(),
+        .Signal { number } => 128i64 + number.to_i64(),
+        .Unknown => -1i64,
+    }
+}
+
 fn usage() needs { std.sys.Stdio } {
-    std.sys.Stdio.eprintln("attest seal <dir> <raw.json> <bundle.json> [--command=CMD] [--policy=standard|strict|tolerant]")
+    std.sys.Stdio.eprintln("attest run <dir> <bundle.json> [--policy=standard|strict|tolerant] [--catalog=FILE]")
+    std.sys.Stdio.eprintln("attest seal <dir> <raw.json> <bundle.json> [--command=CMD] [--policy=...] [--catalog=FILE]")
     std.sys.Stdio.eprintln("attest verify <bundle.json>")
     std.sys.Stdio.eprintln("unsigned by default; set ${SIGN_KEY_ENV} to a 64-hex ed25519 seed to sign")
 }

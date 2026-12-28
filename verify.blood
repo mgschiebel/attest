@@ -75,7 +75,7 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
     }
 
     // Exactly the five v0 entries, in order.
-    let kinds = [KIND_HEADER, KIND_SUBJECT, KIND_RUN, KIND_EVIDENCE, KIND_POLICY]
+    let kinds = [KIND_HEADER, KIND_SUBJECT, KIND_RUN, KIND_EVIDENCE, KIND_CONTROLS, KIND_POLICY]
     if bundle.entries.len() != kinds.len() {
         index_ok = false
         problems.push(problem(
@@ -96,7 +96,8 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
         let header: HeaderPayload = std.json.decode(bundle.entries[0].payload)?
         let run: RunPayload = std.json.decode(bundle.entries[2].payload)?
         let recorded: EvidencePayload = std.json.decode(bundle.entries[3].payload)?
-        let policy: PolicyPayload = std.json.decode(bundle.entries[4].payload)?
+        let controls: ControlsPayload = std.json.decode(bundle.entries[4].payload)?
+        let policy: PolicyPayload = std.json.decode(bundle.entries[5].payload)?
         policy_verdict = policy.verdict.clone()
 
         // The raw output must be the bytes that were sealed, and the index must be
@@ -123,6 +124,13 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
         if derived.compiler_hash.is_empty() || derived.target.is_empty() {
             index_ok = false
             problems.push(problem("evidence", "evidence", "sealed output names no compiler hash or target"))
+        }
+
+        // Re-running the sealed mapping over the sealed index must reproduce it.
+        let again_controls = controls_of(rebuild_catalog(controls), derived)
+        if std.json.encode(again_controls) != std.json.encode(controls) {
+            index_ok = false
+            problems.push(problem("controls", "controls", "sealed control mapping does not follow from the sealed index"))
         }
 
         // Re-running the sealed policy over the sealed index must reproduce it.
@@ -171,6 +179,20 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
         signature_scheme: bundle.signature.scheme.clone(),
         problems,
     }
+}
+
+fn rebuild_catalog(controls: ControlsPayload) -> Catalog {
+    let entries = Vec.with_capacity<CatalogEntry>(controls.controls.len())
+    for row in controls.controls {
+        entries.push(CatalogEntry {
+            id: row.id.clone(),
+            framework: row.framework.clone(),
+            title: row.title.clone(),
+            requirement: row.requirement.clone(),
+            tests: row.tests.clone(),
+        })
+    }
+    Catalog { catalog: controls.catalog.clone(), version: controls.version.clone(), controls: entries }
 }
 
 fn key_matches(key: Vec<u8>, hex: str) -> bool {

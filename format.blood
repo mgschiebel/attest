@@ -1,10 +1,10 @@
 namespace attest
 
 /// Sealed-bundle format. See docs/bundle-format.md for the normative text.
-pub const FORMAT: str = "attest.bundle/v0"
+pub const FORMAT: str = "attest.bundle/v1"
 pub const HASH_ALG: str = "blake3-256"
 pub const PAYLOAD_ENCODING: str = "std.json-field-order-v0"
-pub const PRODUCER: str = "attest 0.0.1"
+pub const PRODUCER: str = "attest 0.1.0"
 
 /// Must match `toolchain` in package.blood; `package_tests.blood` checks it.
 pub const TOOLCHAIN: str = "0.0.25"
@@ -13,6 +13,7 @@ pub const KIND_HEADER: str = "header"
 pub const KIND_SUBJECT: str = "subject"
 pub const KIND_RUN: str = "run"
 pub const KIND_EVIDENCE: str = "evidence"
+pub const KIND_CONTROLS: str = "controls"
 pub const KIND_POLICY: str = "policy"
 
 pub const PASSED: str = "passed"
@@ -133,6 +134,13 @@ pub struct RunPayload {
     compiler: str,
     /// Sorted `KEY=VALUE` facts from a fixed allowlist.
     env: Vec<str>,
+    /// RFC 3339 timestamps around the observed run; "" when the bundle was sealed
+    /// from recorded output instead of run by `attest run`.
+    started_at: str,
+    finished_at: str,
+    /// Exit code `attest run` observed, or null when it ran nothing. The tool's own
+    /// exit code is in the sealed evidence either way.
+    exit_code: Option<i64> = Option.None,
 }
 
 @derive(std.Json)

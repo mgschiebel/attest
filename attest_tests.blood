@@ -4,6 +4,15 @@ fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malf
     std.sys.Fs.read_text(path)?
 }
 
+fn with_catalog(raw: str, policy: Policy, catalog_path: str) -> Facts needs { std.sys.Fs } fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+} {
+    let base = facts(raw, policy)
+    Facts { catalog: catalog_of(read(catalog_path)?)?, ..base }
+}
+
 fn facts(raw: str, policy: Policy) -> Facts {
     Facts {
         created_at: "2026-12-28T00:00:00Z",
@@ -13,8 +22,16 @@ fn facts(raw: str, policy: Policy) -> Facts {
             source_digest: "0000000000000000000000000000000000000000000000000000000000000000",
             lock_digest: "",
         },
-        run: RunPayload { command: "blood test --json", compiler: TOOLCHAIN, env: Vec.new<str>() },
+        run: RunPayload {
+            command: "blood test --json",
+            compiler: TOOLCHAIN,
+            env: Vec.new<str>(),
+            started_at: "2026-12-28T00:00:00Z",
+            finished_at: "2026-12-28T00:00:01Z",
+            exit_code: Option.Some(0i64),
+        },
         raw: raw.clone(),
+        catalog: Catalog { catalog: "", version: "", controls: Vec.new<CatalogEntry>() },
         policy: policy.clone(),
     }
 }
@@ -202,19 +219,187 @@ test "tree digest ignores order and noise, follows content" {
 
 test "the checked-in golden bundle still verifies" {
     provide { std.sys.Host } {
-        let text = read("fixtures/golden/pass.bundle.json")?
+        let text = read("fixtures/golden/self.bundle.json")?
         let sealed: Bundle = std.json.decode(text)?
         let report = verify(sealed)?
         assert report.verdict == VERIFIED
-        assert report.policy_verdict == VERDICT_PASS
         assert report.signature_scheme == SIGNATURE_NONE
+        // The committed recording is of one green run of this suite: anything else
+        // would mean a failing suite is being kept as project evidence.
+        assert report.policy_verdict == VERDICT_PASS
+        assert report.chain_ok && report.index_ok && report.policy_ok
+        let controls: ControlsPayload = std.json.decode(sealed.entries[4].payload)?
+        assert controls.controls.len() == 8u64
+        assert summary(controls).contains("0 failed")
     }
 }
 
-test "package.blood pins the toolchain this build declares" {
+test "the signed golden bundle verifies against its documented test key" {
+    provide { std.sys.Host } {
+        let text = read("fixtures/golden/self-signed.bundle.json")?
+        let sealed: Bundle = std.json.decode(text)?
+        assert sealed.signature.scheme == SIGNATURE_ED25519
+        assert sealed.signature.public_key == "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+        let report = verify(sealed)?
+        assert report.verdict == VERIFIED
+        assert report.signature_ok
+        assert report.policy_verdict == VERDICT_PASS
+    }
+}
+
+test "run facts carry observed timestamps and exit code" {
+    provide { std.sys.Host } {
+        let sealed = bundle(facts(read("fixtures/raw/test-json-fail.json")?, Policy.standard()))?
+        let run: RunPayload = std.json.decode(sealed.entries[2].payload)?
+        assert run.started_at == "2026-12-28T00:00:00Z"
+        assert run.finished_at == "2026-12-28T00:00:01Z"
+        if run.exit_code is .Some(code) {
+            assert code == 0i64
+        } else {
+            assert false
+        }
+        assert verify(sealed)?.verdict == VERIFIED
+    }
+}
+
+test "controls map to outcomes and keep gaps visible" {
+    provide { std.sys.Host } {
+        let catalog = Catalog {
+            catalog: "inline",
+            version: "0",
+            controls: {
+                let entries = Vec.new<CatalogEntry>()
+                entries.push(CatalogEntry {
+                    id: "A-1",
+                    framework: "inline",
+                    title: "mapped to a passing test",
+                    requirement: "",
+                    tests: {
+                        let patterns = Vec.new<str>()
+                        patterns.push("adds two numbers")
+                        patterns
+                    },
+                })
+                entries.push(CatalogEntry {
+                    id: "A-2",
+                    framework: "inline",
+                    title: "mapped to nothing",
+                    requirement: "",
+                    tests: Vec.new<str>(),
+                })
+                entries
+            },
+        }
+        let mapped = controls_of(catalog, evidence_of(read_pass()?)?)
+        assert mapped.controls[0].status == COVERED
+        assert mapped.controls[0].evidence[0] == "sample.adds two numbers=passed"
+        assert mapped.controls[1].status == NOT_COVERED
+        assert summary(mapped) == "controls=1/2 covered, 0 incomplete, 0 failed, 1 gaps"
+    }
+}
+
+fn read_pass() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    read("fixtures/raw/test-json-pass.json")?
+}
+
+fn read_fail() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    read("fixtures/raw/test-json-fail.json")?
+}
+
+test "a control with a failing mapped test reads failed, never covered" {
+    provide { std.sys.Host } {
+        let failed_catalog = Catalog {
+            catalog: "inline",
+            version: "0",
+            controls: {
+                let entries = Vec.new<CatalogEntry>()
+                entries.push(CatalogEntry {
+                    id: "X-1",
+                    framework: "inline",
+                    title: "mapped to the failing test",
+                    requirement: "",
+                    tests: {
+                        let patterns = Vec.new<str>()
+                        patterns.push("fails on purpose")
+                        patterns
+                    },
+                })
+                entries
+            },
+        }
+        let mapped = controls_of(failed_catalog, evidence_of(read_fail()?)?)
+        assert mapped.controls[0].status == CONTROL_FAILED
+        assert mapped.controls[0].evidence[0].ends_with("=failed")
+
+        let skip_catalog = Catalog {
+            catalog: "inline",
+            version: "0",
+            controls: {
+                let entries = Vec.new<CatalogEntry>()
+                entries.push(CatalogEntry {
+                    id: "X-2",
+                    framework: "inline",
+                    title: "mapped to a reasoned skip",
+                    requirement: "",
+                    tests: {
+                        let patterns = Vec.new<str>()
+                        patterns.push("fetches the remote spec")
+                        patterns
+                    },
+                })
+                entries
+            },
+        }
+        let skipped = controls_of(skip_catalog, evidence_of(read_pass()?)?)
+        assert skipped.controls[0].status == INCOMPLETE
+    }
+}
+
+test "the starter catalog covers both frameworks and stays extensible" {
+    provide { std.sys.Host } {
+        let catalog = catalog_of(read("catalog/starter.json")?)?
+        assert catalog.catalog == "attest.starter"
+        assert catalog.controls.len() == 8u64
+        let frameworks = Set.new<str>()
+        for entry in catalog.controls {
+            frameworks.insert(entry.framework.clone())
+        }
+        assert frameworks.contains("GDPR")
+        assert frameworks.contains("PCI DSS")
+    }
+}
+
+test "a catalog is sealed, re-derived and tamper-evident" {
+    provide { std.sys.Host } {
+        let raw = read_pass()?
+        let sealed = bundle(with_catalog(raw, Policy.standard(), "catalog/starter.json"))?
+        assert verify(sealed)?.verdict == VERIFIED
+
+        let controls: ControlsPayload = std.json.decode(sealed.entries[4].payload)?
+        // The starter catalog maps this repository's suite, not the sample fixture
+        // package, so sealing the sample run against it must show gaps, not coverage.
+        assert summary(controls) == "controls=0/8 covered, 0 incomplete, 0 failed, 8 gaps"
+
+        // Claim a gap is covered: the chain is re-made honestly, but the mapping
+        // no longer follows from the index.
+        let lying = sealed.entries[4].payload.replace("\"status\":\"not_covered\"", "\"status\":\"covered\"")
+        let parts = Vec.new<(str, str)>()
+        parts.push((KIND_HEADER, sealed.entries[0].payload.clone()))
+        parts.push((KIND_SUBJECT, sealed.entries[1].payload.clone()))
+        parts.push((KIND_RUN, sealed.entries[2].payload.clone()))
+        parts.push((KIND_EVIDENCE, sealed.entries[3].payload.clone()))
+        parts.push((KIND_CONTROLS, lying))
+        parts.push((KIND_POLICY, sealed.entries[5].payload.clone()))
+        let bad = verify(Bundle.of(move parts))?
+        assert bad.verdict == REJECTED
+        assert bad.problems[0].code == "controls"
+    }
+}
+
+test "package.blood pins the toolchain and version this build declares" {
     provide { std.sys.Host } {
         let manifest = read("package.blood")?
-        assert manifest.contains("version: \"0.0.1\"")
+        assert manifest.contains("version: \"0.1.0\"")
         assert manifest.contains("toolchain: \"${TOOLCHAIN}\"")
     }
 }
