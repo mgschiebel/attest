@@ -96,7 +96,7 @@ test "one flipped byte in a sealed entry is rejected" {
     }
 }
 
-test "a dropped entry and a swapped entry are rejected" {
+test "a dropped entry is rejected" {
     provide { std.sys.Host } {
         let sealed = bundle(facts(read("fixtures/raw/test-json-pass.json")?, Policy.standard()))?
         let short = Bundle { entries: sealed.entries.slice(0u64, 4u64), ..sealed }
