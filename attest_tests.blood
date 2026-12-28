@@ -400,7 +400,7 @@ test "a catalog is sealed, re-derived and tamper-evident" {
 test "package.blood pins the toolchain and version this build declares" {
     provide { std.sys.Host } {
         let manifest = read("package.blood")?
-        assert manifest.contains("version: \"0.5.0\"")
+        assert manifest.contains("version: \"0.5.1\"")
         assert manifest.contains("toolchain: \"${TOOLCHAIN}\"")
     }
 }
@@ -636,5 +636,29 @@ test "an observed compiler identity is a label, not a verification failure" {
         assert report.verdict == VERIFIED
         let run: RunPayload = std.json.decode(sealed.entries[2].payload)?
         assert run.compiler.contains("store vintage")
+    }
+}
+
+test "a malformed subject is rejected" {
+    provide { std.sys.Host } {
+        let sealed = bundle(facts(read_pass()?, Policy.standard()))?
+        let lying = SubjectPayload {
+            root: "fixtures/sample",
+            files: 0u64,
+            source_digest: "not-a-digest",
+            lock_digest: "",
+        }
+        let report = verify(reseal(sealed, 1u64, std.json.encode(lying)))
+        assert report.verdict == REJECTED
+        assert report.problems[0].code == "subject"
+    }
+}
+
+test "a real subject digest and lock digest pass the shape check" {
+    provide { std.sys.Host } {
+        let report = verify(bundle(facts(read_pass()?, Policy.standard()))?)
+        assert report.verdict == VERIFIED
+        assert tree_digest("fixtures/sample")?.files == 2u64
+        assert lock_digest("fixtures/sample")? == ""
     }
 }

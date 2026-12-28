@@ -233,8 +233,9 @@ Checks, in order (each failure adds a `problem` with a `code`):
 3. `head` names the last entry's hash.
 4. Exactly the six entries, in the documented order.
 5. `raw_digest` matches blake3 of `raw`; re-deriving the index from `raw` reproduces the
-   sealed index exactly; the envelope names a compiler and toolchain, and the sealed output
-   names a compiler hash and target.
+   sealed index exactly; the subject has a 64-hex source digest and a non-zero file count
+   (and a 64-hex lock digest when one is named); the envelope names a compiler and
+   toolchain, and the sealed output names a compiler hash and target.
 6. Re-running the sealed control mapping over the sealed index reproduces every control's
    status and evidence.
 7. Re-running the sealed policy over the sealed index reproduces the sealed verdict and

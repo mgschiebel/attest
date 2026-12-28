@@ -118,6 +118,7 @@ pub fn verify(bundle: Bundle) -> Report {
             }
             .Some(payloads) => {
         let header = payloads.header
+        let subject = payloads.subject
         let run = payloads.run
         let recorded = payloads.evidence
         let controls = payloads.controls
@@ -159,6 +160,15 @@ pub fn verify(bundle: Bundle) -> Report {
         // The envelope must name the facts it claims. `run.compiler` is the compiler
         // `attest run` observed (or the pin, when sealing recorded output), and the
         // tool's own `compiler_hash` in the sealed output stays the authority.
+        // The subject is operator-supplied, so the format can only check its shape.
+        if !is_digest(subject.source_digest) || subject.files == 0u64 {
+            index_ok = false
+            problems.push(problem("subject", "subject", "the sealed subject digest or file count is malformed"))
+        }
+        if !subject.lock_digest.is_empty() && !is_digest(subject.lock_digest) {
+            index_ok = false
+            problems.push(problem("subject", "subject", "the sealed lock digest is malformed"))
+        }
         if run.compiler.is_empty() || header.toolchain.is_empty() {
             index_ok = false
             problems.push(problem("compiler", "run", "the envelope names no compiler or toolchain"))
@@ -234,6 +244,7 @@ pub fn verify(bundle: Bundle) -> Report {
 
 priv struct Decoded {
     header: HeaderPayload,
+    subject: SubjectPayload,
     run: RunPayload,
     evidence: EvidencePayload,
     controls: ControlsPayload,
@@ -244,6 +255,7 @@ priv fn decoded(entries: [Entry]) -> Option<Decoded> {
     try {
         Option.Some(Decoded {
             header: std.json.decode(entries[0].payload)?,
+            subject: std.json.decode(entries[1].payload)?,
             run: std.json.decode(entries[2].payload)?,
             evidence: std.json.decode(entries[3].payload)?,
             controls: std.json.decode(entries[4].payload)?,
@@ -314,6 +326,10 @@ priv fn rebuild_catalog(controls: ControlsPayload) -> Catalog {
         })
     }
     Catalog { catalog: controls.catalog.clone(), version: controls.version.clone(), controls: entries }
+}
+
+priv fn is_digest(text: str) -> bool {
+    text.len() == 64u64 && std.enc.is_lower_hex(text)
 }
 
 priv fn key_matches(key: Vec<u8>, hex: str) -> bool {

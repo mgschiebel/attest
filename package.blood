@@ -1,6 +1,6 @@
 Package {
     name: "attest"
-    version: "0.5.0"
+    version: "0.5.1"
     entry: "attest.main"
     toolchain: "0.0.25"
 }

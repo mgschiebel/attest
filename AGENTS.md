@@ -29,5 +29,6 @@ blood check && blood test && blood lint
 ```
 
 Regenerating the golden bundles is a bootstrap: the golden tests assert the committed
-recording is green, so generate once with those two tests `@skip`-ped, then generate again
-without the skip and confirm `blood test` is clean.
+recording is green, so `tools/regen-golden.sh` skips those two tests for a first pass,
+restores them, generates again from the green run, and ends with `blood test`. Use it
+instead of editing the test file by hand; it restores the file even when a step fails.
