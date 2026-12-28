@@ -6,7 +6,7 @@ optional signing. Built for audit evidence, not for certification claims.
 
 Part of the pure-Blood Skaldsaga ecosystem. License: MIT (see LICENSE).
 
-Status: pre-alpha v0.2.0, bundle format v1. Format contract, control-mapping schema and threat
+Status: pre-alpha v0.3.0, bundle format v1. Format contract, control-mapping schema and threat
 model: [`docs/bundle-format.md`](docs/bundle-format.md).
 
 ## Use
@@ -52,6 +52,7 @@ Everything is plain Blood with `std` only: no dependencies, no FFI, no non-Blood
 
 ```sh
 blood check && blood test && blood lint
+./ci.sh   # the same, then seal the run with attest and verify the bundle
 ```
 
 `fixtures/` holds the tiny recording packages, the raw `blood test --json` fixtures and two

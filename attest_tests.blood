@@ -400,7 +400,7 @@ test "a catalog is sealed, re-derived and tamper-evident" {
 test "package.blood pins the toolchain and version this build declares" {
     provide { std.sys.Host } {
         let manifest = read("package.blood")?
-        assert manifest.contains("version: \"0.2.0\"")
+        assert manifest.contains("version: \"0.3.0\"")
         assert manifest.contains("toolchain: \"${TOOLCHAIN}\"")
     }
 }
@@ -481,5 +481,32 @@ test "swapping the catalog changes the mapping without touching the evidence" {
         assert minimal.entries[3].payload == starter.entries[3].payload
         assert verify(minimal)?.verdict == VERIFIED
         assert verify(starter)?.verdict == VERIFIED
+    }
+}
+
+test "the verify report carries findings and replay commands" {
+    provide { std.sys.Host } {
+        let sealed = bundle(with_catalog(read_fail()?, Policy.standard(), "catalog/starter.json"))?
+        let report = verify(sealed)?
+        assert report.verdict == VERIFIED
+        assert report.policy_verdict == VERDICT_FAIL
+        assert report.policy_findings.len() == 1u64
+        assert report.policy_findings[0].starts_with("failed: sample_fail")
+        assert report.reruns.len() == 1u64
+        assert report.reruns[0].contains("--engine native")
+        assert report.controls_catalog == "attest.starter"
+        assert report.controls_summary.contains("26 gaps")
+    }
+}
+
+test "a passed run reports its accepted skip and no replays" {
+    provide { std.sys.Host } {
+        let report = verify(bundle(facts(read_pass()?, Policy.standard()))?)?
+        assert report.policy_verdict == VERDICT_PASS
+        assert report.controls_catalog == ""
+        assert report.controls_summary == "controls=none"
+        assert report.policy_findings.len() == 1u64
+        assert report.policy_findings[0].starts_with("skip-recorded")
+        assert report.reruns.is_empty()
     }
 }

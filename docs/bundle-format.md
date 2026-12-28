@@ -203,10 +203,22 @@ is no trailing separator. `head` names the last entry's hash; the optional signa
 `attest verify <bundle.json>` re-derives everything from the file and prints a report:
 
 ```json
-{ "verdict": "verified", "policy_verdict": "pass", "chain_ok": true, "head_ok": true,
-  "index_ok": true, "policy_ok": true, "signature_ok": true,
-  "signature_scheme": "none", "problems": [] }
+{
+  "verdict": "verified", "policy_verdict": "pass",
+  "chain_ok": true, "head_ok": true, "index_ok": true, "policy_ok": true,
+  "signature_ok": true, "signature_scheme": "none",
+  "controls_catalog": "attest.starter",
+  "controls_summary": "controls=8/26 covered, 0 incomplete, 0 failed, 18 gaps",
+  "policy_findings": [],
+  "reruns": [],
+  "problems": []
+}
 ```
+
+The report also carries what an auditor needs next: the sealed policy findings (why a
+verdict is not green, without opening the bundle), the mapping summary (`controls=none` when
+the run was sealed without a catalog), and `reruns`, the exact commands that replay every
+failed, blocked or flaky case, deduplicated in index order.
 
 Checks, in order (each failure adds a `problem` with a `code`):
 

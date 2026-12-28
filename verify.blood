@@ -15,6 +15,16 @@ pub struct Report {
     policy_ok: bool,
     signature_ok: bool,
     signature_scheme: str,
+    /// The sealed catalog id, or "" when the run was sealed without one.
+    controls_catalog: str,
+    /// Coverage line for the sealed mapping: covered/total, incomplete, failed, gaps.
+    controls_summary: str,
+    /// The sealed policy findings, so a reader sees why a verdict is not green without
+    /// parsing the bundle.
+    policy_findings: Vec<str>,
+    /// Exact commands that replay every failed, blocked or flaky case, deduplicated in
+    /// index order. An auditor can run these against the same sources.
+    reruns: Vec<str>,
     problems: Vec<Problem>,
 }
 
@@ -29,6 +39,10 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
     let policy_ok = true
     let signature_ok = true
     let policy_verdict = ""
+    let controls_catalog = ""
+    let controls_summary = "controls=none"
+    let policy_findings = Vec.new<str>()
+    let reruns = Vec.new<str>()
 
     if bundle.format != FORMAT {
         problems.push(problem("format", "header", "expected ${FORMAT}, found ${bundle.format}"))
@@ -99,6 +113,19 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
         let controls: ControlsPayload = std.json.decode(bundle.entries[4].payload)?
         let policy: PolicyPayload = std.json.decode(bundle.entries[5].payload)?
         policy_verdict = policy.verdict.clone()
+        controls_catalog = controls.catalog.clone()
+        controls_summary = summary(controls)
+        for finding in policy.findings {
+            policy_findings.push(finding.clone())
+        }
+        for row in recorded.tests {
+            if !row.rerun.is_empty()
+                && (row.outcome == FAILED || row.outcome == BLOCKED || row.outcome == FLAKY)
+                && !reruns.contains(row.rerun)
+            {
+                reruns.push(row.rerun.clone())
+            }
+        }
 
         // The raw output must be the bytes that were sealed, and the index must be
         // exactly what those bytes say.
@@ -177,6 +204,10 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
         policy_ok,
         signature_ok,
         signature_scheme: bundle.signature.scheme.clone(),
+        controls_catalog,
+        controls_summary,
+        policy_findings,
+        reruns,
         problems,
     }
 }
