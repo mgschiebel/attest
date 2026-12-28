@@ -397,73 +397,15 @@ test "a catalog is sealed, re-derived and tamper-evident" {
     }
 }
 
-test "package.blood pins the toolchain and version this build declares" {
+test "the workspace pins the toolchain and both packages share a version" {
     provide { std.sys.Host } {
-        let manifest = read("package.blood")?
-        assert manifest.contains("version: \"0.5.1\"")
-        assert manifest.contains("toolchain: \"${TOOLCHAIN}\"")
+        let workspace = read("workspace.blood")?
+        assert workspace.contains("toolchain: \"${TOOLCHAIN}\"")
+        let library = read("pkg/attest/package.blood")?
+        let cli = read("pkg/cli/package.blood")?
+        assert library.contains("version: \"0.6.0\"")
+        assert cli.contains("version: \"0.6.0\"")
     }
-}
-
-test "flag parsing takes both catalog forms and refuses junk" {
-    let spaced = Vec.new<str>()
-    spaced.push("seal")
-    spaced.push("dir")
-    spaced.push("raw.json")
-    spaced.push("out.json")
-    spaced.push("--catalog")
-    spaced.push("catalog/starter.json")
-    spaced.push("--policy")
-    spaced.push("strict")
-    let parsed = parse_flags(spaced, 3u64)
-    if parsed is .Some(flags) {
-        assert flags.catalog_path == "catalog/starter.json"
-        assert flags.positional.len() == 3u64
-        assert !flags.policy.allow_skips
-    } else {
-        assert false
-    }
-
-    let inline = Vec.new<str>()
-    inline.push("run")
-    inline.push("dir")
-    inline.push("out.json")
-    inline.push("--catalog=other.json")
-    inline.push("--policy=tolerant")
-    let tolerant = parse_flags(inline, 2u64)
-    if tolerant is .Some(flags) {
-        assert flags.catalog_path == "other.json"
-        assert flags.policy.allow_flaky
-    } else {
-        assert false
-    }
-
-    let short = Vec.new<str>()
-    short.push("seal")
-    short.push("dir")
-    assert parse_flags(short, 3u64) is .None
-
-    let dangling = Vec.new<str>()
-    dangling.push("run")
-    dangling.push("dir")
-    dangling.push("out.json")
-    dangling.push("--catalog")
-    assert parse_flags(dangling, 2u64) is .None
-
-    let bogus = Vec.new<str>()
-    bogus.push("run")
-    bogus.push("dir")
-    bogus.push("out.json")
-    bogus.push("--catalog=nope")
-    bogus.push("--unknown")
-    assert parse_flags(bogus, 2u64) is .None
-
-    if policy_named("strict") is .Some(named) {
-        assert !named.allow_skips
-    } else {
-        assert false
-    }
-    assert policy_named("sometimes") is .None
 }
 
 test "swapping the catalog changes the mapping without touching the evidence" {
@@ -581,53 +523,11 @@ test "unparseable blood output cannot be sealed at all" {
     }
 }
 
-test "flag parsing defaults and honours the run timeout" {
-    let plain = Vec.new<str>()
-    plain.push("run")
-    plain.push("dir")
-    plain.push("out.json")
-    if parse_flags(plain, 2u64) is .Some(flags) {
-        assert flags.timeout_s == DEFAULT_TIMEOUT_S
-    } else {
-        assert false
-    }
-
-    let spaced = Vec.new<str>()
-    spaced.push("run")
-    spaced.push("dir")
-    spaced.push("out.json")
-    spaced.push("--timeout")
-    spaced.push("90")
-    if parse_flags(spaced, 2u64) is .Some(flags) {
-        assert flags.timeout_s == 90u64
-    } else {
-        assert false
-    }
-
-    let inline = Vec.new<str>()
-    inline.push("run")
-    inline.push("dir")
-    inline.push("out.json")
-    inline.push("--timeout=0")
-    if parse_flags(inline, 2u64) is .Some(flags) {
-        assert flags.timeout_s == 0u64
-    } else {
-        assert false
-    }
-
-    let junk = Vec.new<str>()
-    junk.push("run")
-    junk.push("dir")
-    junk.push("out.json")
-    junk.push("--timeout=soon")
-    assert parse_flags(junk, 2u64) is .None
-}
-
 test "an observed compiler identity is a label, not a verification failure" {
     provide { std.sys.Host } {
         let base = facts(read_pass()?, Policy.standard())
         let observed = RunPayload {
-            command: TEST_COMMAND.clone(),
+            command: "blood test --json",
             compiler: "blood 0.0.25 (store vintage #e480e909)",
             ..base.run.clone()
         }

@@ -9,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-tests=attest_tests.blood
+tests=pkg/attest/attest_tests.blood
 backup=$(mktemp)
 cp "$tests" "$backup"
 trap 'cp "$backup" "$tests"; rm -f "$backup"' EXIT INT TERM
@@ -20,11 +20,11 @@ sed -i '/^test "the signed golden bundle verifies against its documented test ke
 sign_key=0707070707070707070707070707070707070707070707070707070707070707
 export BLOOD_NO_VERDICT_CACHE=1
 
-blood run attest.main -- run . fixtures/golden/self.bundle.json --catalog catalog/starter.json
-ATTEST_SIGN_KEY=$sign_key blood run attest.main -- run . fixtures/golden/self-signed.bundle.json --catalog catalog/starter.json
+blood run attest.cli.main -- run . fixtures/golden/self.bundle.json --catalog catalog/starter.json
+ATTEST_SIGN_KEY=$sign_key blood run attest.cli.main -- run . fixtures/golden/self-signed.bundle.json --catalog catalog/starter.json
 
 cp "$backup" "$tests"
-blood run attest.main -- run . fixtures/golden/self.bundle.json --catalog catalog/starter.json
-ATTEST_SIGN_KEY=$sign_key blood run attest.main -- run . fixtures/golden/self-signed.bundle.json --catalog catalog/starter.json
+blood run attest.cli.main -- run . fixtures/golden/self.bundle.json --catalog catalog/starter.json
+ATTEST_SIGN_KEY=$sign_key blood run attest.cli.main -- run . fixtures/golden/self-signed.bundle.json --catalog catalog/starter.json
 
 blood test

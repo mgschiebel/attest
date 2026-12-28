@@ -48,6 +48,11 @@ pub const INCOMPLETE: str = "incomplete"
 pub const CONTROL_FAILED: str = "failed"
 pub const NOT_COVERED: str = "not_covered"
 
+/// An empty mapping: a run sealed without a catalog, which claims nothing.
+pub fn Catalog.empty() -> Catalog {
+    Catalog { catalog: "", version: "", controls: Vec.new<CatalogEntry>() }
+}
+
 pub fn catalog_of(text: str) -> Catalog fails { std.json.Bad } {
     std.json.decode(text)?
 }

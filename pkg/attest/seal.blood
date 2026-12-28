@@ -72,26 +72,3 @@ pub fn lock_digest(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoErro
     let path = std.path.join(root, "package.lock")
     if std.sys.Fs.exists(path)? { digest_bytes(std.sys.Fs.read(path)?) } else { "" }
 }
-
-/// The environment facts sealed with a run: a fixed allowlist, sorted by key, so
-/// no secret can leak in and the order is deterministic. Unset keys are left out
-/// rather than written as empty, which keeps "unset" and "set to empty" apart.
-pub fn env_facts() -> Vec<str> needs { std.sys.Env } {
-    let keys = Vec.new<str>()
-    keys.push("BLOOD_NO_VERDICT_CACHE")
-    keys.push("BLOOD_OFFLINE")
-    keys.push("BLOOD_TEST_ALL_REACHING")
-    keys.push("BLOOD_TEST_CC")
-    keys.push("BLOOD_TEST_COHORT")
-    keys.push("BLOOD_TEST_TIMEOUT_MS")
-    keys.push("BLOOD_TEST_VM")
-    keys.push("BLOOD_TOOLCHAIN")
-    keys.sort()
-    let facts = Vec.new<str>()
-    for key in keys {
-        if std.sys.Env.var(key) is .Some(value) {
-            facts.push("${key}=${value}")
-        }
-    }
-    facts
-}

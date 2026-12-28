@@ -346,15 +346,17 @@ These rules are the point of the format; the tool exists to make them checkable:
 
 ## The CLI
 
+The CLI is `attest.cli.main`; the engine is the `attest` library, which needs only `.Fs`.
+
 ```sh
 # run the fixed evidence command in a package and seal the result
-attest run <dir> <bundle.json> [--policy standard|strict|tolerant] [--catalog PATH] [--timeout SEC]
+blood run attest.cli.main -- run <dir> <bundle.json> [--policy standard|strict|tolerant] [--catalog PATH] [--timeout SEC]
 
 # seal output that was recorded elsewhere
-attest seal <dir> <raw.json> <bundle.json> [--command CMD] [--policy ...] [--catalog PATH]
+blood run attest.cli.main -- seal <dir> <raw.json> <bundle.json> [--command CMD] [--policy ...] [--catalog PATH]
 
 # re-verify from the file alone; exit 0 verified, 1 rejected
-attest verify <bundle.json>
+blood run attest.cli.main -- verify <bundle.json>
 ```
 
 Every value flag takes both forms (`--catalog PATH` and `--catalog=PATH`). `attest run`
@@ -388,8 +390,8 @@ gaps: what this repository tests, and what it does not. They are checked in so t
 sessions is itself tested:
 
 ```sh
-blood run attest.main -- verify fixtures/golden/self.bundle.json
-BLOOD_NO_VERDICT_CACHE=1 blood run attest.main -- run . /tmp/self.bundle.json --catalog=catalog/starter.json
+blood run attest.cli.main -- verify fixtures/golden/self.bundle.json
+BLOOD_NO_VERDICT_CACHE=1 blood run attest.cli.main -- run . /tmp/self.bundle.json --catalog catalog/starter.json
 ```
 
 ## Versioning

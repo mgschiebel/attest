@@ -1,4 +1,4 @@
-namespace attest
+namespace attest.cli
 
 /// Optional ed25519 seed, 64 lowercase hex characters. Kept in the environment so
 /// a key never lands in a command line, a shell history or a bundle.
@@ -7,6 +7,10 @@ pub const SIGN_KEY_ENV: str = "ATTEST_SIGN_KEY"
 /// What `attest run` executes. Fixed on purpose: the sealed evidence must come from
 /// one known command, not from whatever a caller typed.
 pub const TEST_COMMAND: str = "blood test --json"
+
+/// A hung suite must not hang CI: thirty minutes is generous for a package, and
+/// `--timeout 0` opts out explicitly.
+pub const DEFAULT_TIMEOUT_S: u64 = 1800
 
 pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     provide { std.sys.Host } {
@@ -33,23 +37,19 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
 pub struct Flags {
     positional: Vec<str>,
     command: str,
-    policy: Policy,
+    policy: attest.Policy,
     catalog_path: str,
     /// Seconds `attest run` may spend on the child before killing it; 0 means no budget.
     timeout_s: u64,
 }
 
-/// A hung suite must not hang CI: thirty minutes is generous for a package, and
-/// `--timeout 0` opts out explicitly.
-pub const DEFAULT_TIMEOUT_S: u64 = 1800
-
-pub fn policy_named(name: str) -> Option<Policy> {
+pub fn policy_named(name: str) -> Option<attest.Policy> {
     if name.is_empty() || name == "standard" {
-        Option.Some(Policy.standard())
+        Option.Some(attest.Policy.standard())
     } else if name == "strict" {
-        Option.Some(Policy.strict())
+        Option.Some(attest.Policy.strict())
     } else if name == "tolerant" {
-        Option.Some(Policy.tolerant())
+        Option.Some(attest.Policy.tolerant())
     } else {
         Option.None
     }
@@ -58,7 +58,7 @@ pub fn policy_named(name: str) -> Option<Policy> {
 pub fn parse_flags(args: Vec<str>, want: u64) -> Option<Flags> {
     let positional = Vec.new<str>()
     let command = ""
-    let policy = Policy.standard()
+    let policy = attest.Policy.standard()
     let catalog_path = ""
     let timeout_s = DEFAULT_TIMEOUT_S
     loop (i: u64 = 1u64) {
@@ -129,12 +129,39 @@ fn seconds_of(text: str) -> Option<u64> {
     }
 }
 
-fn load_catalog(path: str) -> Catalog needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+fn load_catalog(path: str) -> attest.Catalog needs { std.sys.Fs } fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+} {
     if path.is_empty() {
-        Catalog { catalog: "", version: "", controls: Vec.new<CatalogEntry>() }
+        attest.Catalog.empty()
     } else {
-        catalog_of(std.sys.Fs.read_text(path)?)?
+        attest.catalog_of(std.sys.Fs.read_text(path)?)?
     }
+}
+
+/// The environment facts sealed with a run: a fixed allowlist, sorted by key, so no
+/// secret can leak in and the order is deterministic. Unset keys are left out rather
+/// than written as empty, which keeps "unset" and "set to empty" apart.
+fn env_facts() -> Vec<str> needs { std.sys.Env } {
+    let keys = Vec.new<str>()
+    keys.push("BLOOD_NO_VERDICT_CACHE")
+    keys.push("BLOOD_OFFLINE")
+    keys.push("BLOOD_TEST_ALL_REACHING")
+    keys.push("BLOOD_TEST_CC")
+    keys.push("BLOOD_TEST_COHORT")
+    keys.push("BLOOD_TEST_TIMEOUT_MS")
+    keys.push("BLOOD_TEST_VM")
+    keys.push("BLOOD_TOOLCHAIN")
+    keys.sort()
+    let facts = Vec.new<str>()
+    for key in keys {
+        if std.sys.Env.var(key) is .Some(value) {
+            facts.push("${key}=${value}")
+        }
+    }
+    facts
 }
 
 fn flags_or_usage(args: Vec<str>, want: u64) -> Flags needs { std.sys.Stdio } fails { std.Malformed } {
@@ -160,9 +187,9 @@ fn seal_command(args: Vec<str>) needs {
     let flags = flags_or_usage(args, 3u64)?
     let dir = flags.positional[0].clone()
     let raw = std.sys.Fs.read_text(flags.positional[1].clone())?
-    let run = RunPayload {
+    let run = attest.RunPayload {
         command: flags.command.clone(),
-        compiler: TOOLCHAIN,
+        compiler: attest.TOOLCHAIN.clone(),
         env: env_facts(),
         started_at: "",
         finished_at: "",
@@ -205,7 +232,7 @@ fn run_command(args: Vec<str>) needs {
 
     // The compiler that actually ran, not the toolchain this build was pinned to.
     let compiler = compiler_identity()?
-    let run = RunPayload {
+    let run = attest.RunPayload {
         command: TEST_COMMAND.clone(),
         compiler,
         env: env_facts(),
@@ -220,23 +247,23 @@ fn run_command(args: Vec<str>) needs {
 fn seal_to(
     dir: str,
     move raw: str,
-    move run: RunPayload,
-    move catalog: Catalog,
-    move policy: Policy,
+    move run: attest.RunPayload,
+    move catalog: attest.Catalog,
+    move policy: attest.Policy,
     out_path: str,
 ) needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails {
     std.sys.IoError,
     std.Malformed,
     std.json.Bad,
 } {
-    let tree = tree_digest(dir)?
-    let subject = SubjectPayload {
+    let tree = attest.tree_digest(dir)?
+    let subject = attest.SubjectPayload {
         root: dir.clone(),
         files: tree.files,
         source_digest: tree.digest,
-        lock_digest: lock_digest(dir)?,
+        lock_digest: attest.lock_digest(dir)?,
     }
-    let facts = Facts {
+    let facts = attest.Facts {
         created_at: std.time.format_rfc3339(std.sys.Clock.wall()),
         subject,
         run,
@@ -244,13 +271,17 @@ fn seal_to(
         catalog,
         policy,
     }
-    let sealed = bundle(move facts)?
-    let out = if std.sys.Env.var(SIGN_KEY_ENV) is .Some(key) { sign_hex(sealed, key)? } else { sealed }
+    let sealed = attest.bundle(move facts)?
+    let out = if std.sys.Env.var(SIGN_KEY_ENV) is .Some(key) {
+        attest.sign_hex(sealed, key)?
+    } else {
+        sealed
+    }
 
     std.sys.write_text(out_path, std.json.format_pretty(std.json.encode(out))?)?
-    let controls: ControlsPayload = std.json.decode(out.entries[4].payload)?
-    let policy_payload: PolicyPayload = std.json.decode(out.entries[5].payload)?
-    say("sealed ${out_path} policy=${policy_payload.verdict} ${summary(controls)} head=${out.head} signature=${out.signature.scheme}")?
+    let controls: attest.ControlsPayload = std.json.decode(out.entries[4].payload)?
+    let policy_payload: attest.PolicyPayload = std.json.decode(out.entries[5].payload)?
+    say("sealed ${out_path} policy=${policy_payload.verdict} ${attest.summary(controls)} head=${out.head} signature=${out.signature.scheme}")?
 }
 
 fn verify_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails {
@@ -263,10 +294,10 @@ fn verify_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails {
         fail std.Malformed { at: 0 }
     }
     let text = std.sys.Fs.read_text(args[1])?
-    let sealed: Bundle = std.json.decode(text)?
-    let report = verify(sealed)
+    let sealed: attest.Bundle = std.json.decode(text)?
+    let report = attest.verify(sealed)
     say(std.json.encode(report))?
-    if report.verdict != VERIFIED {
+    if report.verdict != attest.VERIFIED {
         fail std.Malformed { at: 0 }
     }
 }
@@ -299,8 +330,8 @@ fn exit_code_of(status: std.sys.Exit) -> i64 {
 }
 
 fn usage() needs { std.sys.Stdio } {
-    std.sys.Stdio.eprintln("attest run <dir> <bundle.json> [--policy=standard|strict|tolerant] [--catalog=FILE]")
-    std.sys.Stdio.eprintln("attest seal <dir> <raw.json> <bundle.json> [--command=CMD] [--policy=...] [--catalog=FILE]")
+    std.sys.Stdio.eprintln("attest run <dir> <bundle.json> [--policy standard|strict|tolerant] [--catalog PATH] [--timeout SEC]")
+    std.sys.Stdio.eprintln("attest seal <dir> <raw.json> <bundle.json> [--command CMD] [--policy ...] [--catalog PATH]")
     std.sys.Stdio.eprintln("attest verify <bundle.json>")
     std.sys.Stdio.eprintln("unsigned by default; set ${SIGN_KEY_ENV} to a 64-hex ed25519 seed to sign")
 }

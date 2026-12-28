@@ -1,0 +1,9 @@
+Package {
+    name: "attest.cli"
+    version: "0.6.0"
+    entry: "attest.cli.main"
+    deps: [
+        Dep { name: "attest", source: .Path { path: "../attest" }, caps: [.Fs] },
+    ]
+    caps: [.Fs, .Env, .Stdio, .Clock, .Process]
+}

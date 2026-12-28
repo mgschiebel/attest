@@ -1,0 +1,8 @@
+Package {
+    name: "attest"
+    version: "0.6.0"
+    /// The library only reads files to digest a source tree; running commands is the
+    /// CLI's business, so a consumer never has to grant Process to use it.
+    caps: [.Fs]
+    test_caps: [.Fs, .Env, .Stdio, .Clock]
+}

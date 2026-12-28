@@ -7,5 +7,5 @@ mkdir -p .ci
 blood check
 blood test
 blood lint
-BLOOD_NO_VERDICT_CACHE=1 blood run attest.main -- run . .ci/self.bundle.json --catalog catalog/starter.json
-blood run attest.main -- verify .ci/self.bundle.json
+BLOOD_NO_VERDICT_CACHE=1 blood run attest.cli.main -- run . .ci/self.bundle.json --catalog catalog/starter.json
+blood run attest.cli.main -- verify .ci/self.bundle.json

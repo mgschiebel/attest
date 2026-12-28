@@ -2,7 +2,11 @@
 
 Pure-Blood deliverable: `.blood` files and `std` only, no dependencies, no FFI, no
 hand-written non-Blood application code. Toolchain: Blood 0.0.25 (pinned in
-`package.blood`). MIT.
+`workspace.blood`). MIT.
+
+Two members: `pkg/attest` is the library (`caps: [.Fs]`, no `main`) and `pkg/cli` is the
+CLI (`attest.cli.main`, needs Process). Keep host-side concerns in the CLI; a consumer must
+never need to grant `.Process` to use the engine.
 
 ## Before you change anything
 
@@ -26,6 +30,7 @@ regenerated golden bundle.
 ```sh
 blood check && blood test && blood lint
 ./ci.sh   # check, test, lint, then seal and verify the run itself
+blood run attest.cli.main -- verify fixtures/golden/self.bundle.json
 ```
 
 Regenerating the golden bundles is a bootstrap: the golden tests assert the committed
