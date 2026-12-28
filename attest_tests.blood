@@ -94,7 +94,7 @@ test "sealing the same facts is byte-identical" {
 test "a sealed bundle verifies without the run" {
     provide { std.sys.Host } {
         let sealed = bundle(facts(read("fixtures/raw/test-json-pass.json")?, Policy.standard()))?
-        let report = verify(sealed)?
+        let report = verify(sealed)
         assert report.verdict == VERIFIED
         assert report.policy_verdict == VERDICT_PASS
         assert report.problems.is_empty()
@@ -105,7 +105,7 @@ test "one flipped byte in a sealed entry is rejected" {
     provide { std.sys.Host } {
         let sealed = bundle(facts(read("fixtures/raw/test-json-pass.json")?, Policy.standard()))?
         let payload = sealed.entries[3].payload.replace("adds two numbers", "adds two numberz")
-        let report = verify(refill(move sealed, 3u64, payload))?
+        let report = verify(refill(move sealed, 3u64, payload))
         assert report.verdict == REJECTED
         assert !report.chain_ok
         assert report.problems.len() == 1u64
@@ -117,7 +117,7 @@ test "a dropped entry is rejected" {
     provide { std.sys.Host } {
         let sealed = bundle(facts(read("fixtures/raw/test-json-pass.json")?, Policy.standard()))?
         let short = Bundle { entries: sealed.entries.slice(0u64, 4u64), ..sealed }
-        let report = verify(short)?
+        let report = verify(short)
         assert report.verdict == REJECTED
         assert !report.index_ok
     }
@@ -139,7 +139,7 @@ test "a re-sealed index cannot disagree with the sealed output" {
         parts.push((KIND_RUN, run))
         parts.push((KIND_EVIDENCE, lying))
         parts.push((KIND_POLICY, policy))
-        let report = verify(Bundle.of(move parts))?
+        let report = verify(Bundle.of(move parts))
         assert report.chain_ok
         assert report.verdict == REJECTED
         assert !report.index_ok
@@ -151,18 +151,18 @@ test "signed and unsigned bundles both verify" {
         let raw = read("fixtures/raw/test-json-pass.json")?
         let sealed = bundle(facts(raw, Policy.standard()))?
         assert sealed.signature.scheme == SIGNATURE_NONE
-        assert verify(sealed)?.verdict == VERIFIED
+        assert verify(sealed).verdict == VERIFIED
 
         let seed: [u8; 32] = [7u8; 32]
         let signed = sign(bundle(facts(raw, Policy.standard()))?, seed)
         assert signed.signature.scheme == SIGNATURE_ED25519
-        let ok = verify(signed)?
+        let ok = verify(signed)
         assert ok.verdict == VERIFIED
         assert ok.signature_ok
 
         // The signature covers the head, so moving the head must break it.
         let moved = Bundle { head: "00", ..signed }
-        let bad = verify(moved)?
+        let bad = verify(moved)
         assert bad.verdict == REJECTED
         assert !bad.signature_ok
     }
@@ -221,7 +221,7 @@ test "the checked-in golden bundle still verifies" {
     provide { std.sys.Host } {
         let text = read("fixtures/golden/self.bundle.json")?
         let sealed: Bundle = std.json.decode(text)?
-        let report = verify(sealed)?
+        let report = verify(sealed)
         assert report.verdict == VERIFIED
         assert report.signature_scheme == SIGNATURE_NONE
         // The committed recording is of one green run of this suite: anything else
@@ -240,7 +240,7 @@ test "the signed golden bundle verifies against its documented test key" {
         let sealed: Bundle = std.json.decode(text)?
         assert sealed.signature.scheme == SIGNATURE_ED25519
         assert sealed.signature.public_key == "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
-        let report = verify(sealed)?
+        let report = verify(sealed)
         assert report.verdict == VERIFIED
         assert report.signature_ok
         assert report.policy_verdict == VERDICT_PASS
@@ -258,7 +258,7 @@ test "run facts carry observed timestamps and exit code" {
         } else {
             assert false
         }
-        assert verify(sealed)?.verdict == VERIFIED
+        assert verify(sealed).verdict == VERIFIED
     }
 }
 
@@ -374,7 +374,7 @@ test "a catalog is sealed, re-derived and tamper-evident" {
     provide { std.sys.Host } {
         let raw = read_pass()?
         let sealed = bundle(with_catalog(raw, Policy.standard(), "catalog/starter.json"))?
-        assert verify(sealed)?.verdict == VERIFIED
+        assert verify(sealed).verdict == VERIFIED
 
         let controls: ControlsPayload = std.json.decode(sealed.entries[4].payload)?
         // The starter catalog maps this repository's suite, not the sample fixture
@@ -391,7 +391,7 @@ test "a catalog is sealed, re-derived and tamper-evident" {
         parts.push((KIND_EVIDENCE, sealed.entries[3].payload.clone()))
         parts.push((KIND_CONTROLS, lying))
         parts.push((KIND_POLICY, sealed.entries[5].payload.clone()))
-        let bad = verify(Bundle.of(move parts))?
+        let bad = verify(Bundle.of(move parts))
         assert bad.verdict == REJECTED
         assert bad.problems[0].code == "controls"
     }
@@ -400,7 +400,7 @@ test "a catalog is sealed, re-derived and tamper-evident" {
 test "package.blood pins the toolchain and version this build declares" {
     provide { std.sys.Host } {
         let manifest = read("package.blood")?
-        assert manifest.contains("version: \"0.3.0\"")
+        assert manifest.contains("version: \"0.4.0\"")
         assert manifest.contains("toolchain: \"${TOOLCHAIN}\"")
     }
 }
@@ -479,15 +479,15 @@ test "swapping the catalog changes the mapping without touching the evidence" {
         assert small.controls[0].status == NOT_COVERED
         // The sealed evidence entry is byte-identical under both catalogs.
         assert minimal.entries[3].payload == starter.entries[3].payload
-        assert verify(minimal)?.verdict == VERIFIED
-        assert verify(starter)?.verdict == VERIFIED
+        assert verify(minimal).verdict == VERIFIED
+        assert verify(starter).verdict == VERIFIED
     }
 }
 
 test "the verify report carries findings and replay commands" {
     provide { std.sys.Host } {
         let sealed = bundle(with_catalog(read_fail()?, Policy.standard(), "catalog/starter.json"))?
-        let report = verify(sealed)?
+        let report = verify(sealed)
         assert report.verdict == VERIFIED
         assert report.policy_verdict == VERDICT_FAIL
         assert report.policy_findings.len() == 1u64
@@ -501,12 +501,82 @@ test "the verify report carries findings and replay commands" {
 
 test "a passed run reports its accepted skip and no replays" {
     provide { std.sys.Host } {
-        let report = verify(bundle(facts(read_pass()?, Policy.standard()))?)?
+        let report = verify(bundle(facts(read_pass()?, Policy.standard()))?)
         assert report.policy_verdict == VERDICT_PASS
         assert report.controls_catalog == ""
         assert report.controls_summary == "controls=none"
         assert report.policy_findings.len() == 1u64
         assert report.policy_findings[0].starts_with("skip-recorded")
         assert report.reruns.is_empty()
+    }
+}
+
+/// Replaces one payload and re-chains honestly: the forger's best case, where only
+/// the content itself can give it away.
+fn reseal(bundle: Bundle, seq: u64, payload: str) -> Bundle {
+    let parts = Vec.new<(str, str)>()
+    for entry in bundle.entries {
+        if entry.seq == seq {
+            parts.push((entry.kind.clone(), payload.clone()))
+        } else {
+            parts.push((entry.kind.clone(), entry.payload.clone()))
+        }
+    }
+    Bundle.of(move parts)
+}
+
+/// A sealed index whose `raw` is not blood output, with the digest recomputed so only
+/// the content itself is wrong.
+fn evidence_with_raw(move evidence: EvidencePayload, raw: str) -> EvidencePayload {
+    EvidencePayload { raw_digest: digest(raw), raw: raw.clone(), ..evidence }
+}
+
+test "damaged payloads and signatures are rejected, never crashes" {
+    provide { std.sys.Host } {
+        let sealed = bundle(facts(read_pass()?, Policy.standard()))?
+
+        // Not JSON at all, in the evidence entry.
+        let broken = verify(reseal(sealed, 3u64, "not json"))
+        assert broken.verdict == REJECTED
+        assert broken.problems[0].code == "payload"
+
+        // JSON, but not a blood test report.
+        let wrong_shape = bundle(facts(read_pass()?, Policy.standard()))?
+        let shapeless = verify(reseal(wrong_shape, 3u64, "{\"hello\":1}"))
+        assert shapeless.verdict == REJECTED
+        assert shapeless.problems[0].code == "payload"
+
+        // A well-formed index whose sealed raw output is not blood json.
+        let good = bundle(facts(read_pass()?, Policy.standard()))?
+        let evidence: EvidencePayload = std.json.decode(good.entries[3].payload)?
+        let bad_raw = std.json.encode(evidence_with_raw(move evidence, "{}"))
+        let scrambled = verify(reseal(good, 3u64, bad_raw))
+        assert scrambled.verdict == REJECTED
+        assert scrambled.problems[0].code == "raw"
+
+        // A signed bundle whose key is not hex.
+        let signed = sign(bundle(facts(read_pass()?, Policy.standard()))?, {
+            let seed = [9u8; 32]
+            seed
+        })
+        let bad_key = Bundle {
+            signature: Signature { public_key: "zz", ..signed.signature.clone() },
+            ..signed
+        }
+        let report = verify(bad_key)
+        assert report.verdict == REJECTED
+        assert !report.signature_ok
+    }
+}
+
+test "unparseable blood output cannot be sealed at all" {
+    provide { std.sys.Host } {
+        let result = try {
+            bundle(facts("{\"route\":", Policy.standard()))?
+            false
+        } catch {
+            std.json.Bad { .. } => true,
+        }
+        assert result
     }
 }

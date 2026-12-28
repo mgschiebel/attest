@@ -237,6 +237,12 @@ Checks, in order (each failure adds a `problem` with a `code`):
 8. If `signature.scheme` is `ed25519`: hex lengths, then the signature over the head text.
    `none` is valid and `signature_ok` is true.
 
+A verifier reads untrusted input and never throws on a damaged bundle: a payload that is
+not JSON for its kind, sealed raw output that is not `blood test --json`, or a key or
+signature that is not hex become `problems` with codes `payload`, `raw` and `signature`, and
+the verdict is `rejected`. Sealing is the other way round: output that is not blood json
+cannot be sealed at all, so the error happens before a bundle exists.
+
 `verdict` is `verified` only when `problems` is empty. The process exits 0 when verified and
 1 when rejected. Honest non-green results (`policy_verdict` of `incomplete` or `fail`) do
 not make a bundle unverifiable: they are what a truthful run looks like, and verification

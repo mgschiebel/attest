@@ -6,7 +6,7 @@ optional signing. Built for audit evidence, not for certification claims.
 
 Part of the pure-Blood Skaldsaga ecosystem. License: MIT (see LICENSE).
 
-Status: pre-alpha v0.3.0, bundle format v1. Format contract, control-mapping schema and threat
+Status: pre-alpha v0.4.0, bundle format v1. Format contract, control-mapping schema and threat
 model: [`docs/bundle-format.md`](docs/bundle-format.md).
 
 ## Use

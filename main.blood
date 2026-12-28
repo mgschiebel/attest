@@ -226,7 +226,7 @@ fn verify_command(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails {
     }
     let text = std.sys.Fs.read_text(args[1])?
     let sealed: Bundle = std.json.decode(text)?
-    let report = verify(sealed)?
+    let report = verify(sealed)
     say(std.json.encode(report))?
     if report.verdict != VERIFIED {
         fail std.Malformed { at: 0 }

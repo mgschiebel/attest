@@ -31,7 +31,10 @@ pub struct Report {
 /// Independent re-verification: recompute the chain, re-derive the index from the
 /// sealed raw output, re-run the policy, and check the signature if there is one.
 /// It never needs the run, the source tree or a network.
-pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
+/// Never throws on damaged input: a payload that is not JSON for its kind, or a
+/// signature that is not hex, becomes a problem and the bundle is rejected. Only a
+/// programming error can still escape.
+pub fn verify(bundle: Bundle) -> Report {
     let problems = Vec.new<Problem>()
     let chain_ok = true
     let head_ok = true
@@ -107,11 +110,18 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
     }
 
     if bundle.entries.len() == kinds.len() && chain_ok {
-        let header: HeaderPayload = std.json.decode(bundle.entries[0].payload)?
-        let run: RunPayload = std.json.decode(bundle.entries[2].payload)?
-        let recorded: EvidencePayload = std.json.decode(bundle.entries[3].payload)?
-        let controls: ControlsPayload = std.json.decode(bundle.entries[4].payload)?
-        let policy: PolicyPayload = std.json.decode(bundle.entries[5].payload)?
+        match decoded(bundle.entries) {
+            .None => {
+                index_ok = false
+                problems.push(problem("payload", "bundle", "a sealed payload is not valid JSON for its kind"))
+                return finish(bundle, policy_verdict, chain_ok, head_ok, index_ok, policy_ok, signature_ok, controls_catalog, controls_summary, policy_findings, reruns, problems)
+            }
+            .Some(payloads) => {
+        let header = payloads.header
+        let run = payloads.run
+        let recorded = payloads.evidence
+        let controls = payloads.controls
+        let policy = payloads.policy
         policy_verdict = policy.verdict.clone()
         controls_catalog = controls.catalog.clone()
         controls_summary = summary(controls)
@@ -128,12 +138,20 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
         }
 
         // The raw output must be the bytes that were sealed, and the index must be
-        // exactly what those bytes say.
+        // exactly what those bytes say. Unparseable raw is a rejection, not a crash.
         if digest(recorded.raw) != recorded.raw_digest {
             index_ok = false
             problems.push(problem("raw-digest", "evidence", "sealed raw text does not match its digest"))
         }
-        let derived = evidence_of(recorded.raw)?
+        let maybe_derived = reindex(recorded.raw)
+        let derived = match maybe_derived {
+            .None => {
+                index_ok = false
+                problems.push(problem("raw", "evidence", "sealed raw output is not parseable blood test json"))
+                return finish(bundle, policy_verdict, chain_ok, head_ok, index_ok, policy_ok, signature_ok, controls_catalog, controls_summary, policy_findings, reruns, problems)
+            }
+            .Some(again) => again,
+        }
         if std.json.encode(derived) != std.json.encode(recorded) {
             index_ok = false
             problems.push(problem("index", "evidence", "sealed index disagrees with the sealed raw output"))
@@ -166,19 +184,24 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
             policy_ok = false
             problems.push(problem("policy", "policy", "sealed verdict and findings do not follow from the sealed index"))
         }
+            }
+        }
     }
 
     // Optional signature over the head text; unsigned bundles stay valid.
     if bundle.signature.scheme == SIGNATURE_ED25519 {
-        let key = std.enc.hex_decode_vec(bundle.signature.public_key)?
-        let sig = std.enc.hex_decode_vec(bundle.signature.signature)?
-        if key.len() != 32u64 || sig.len() != 64u64 {
+        let maybe_key = hex_bytes(bundle.signature.public_key)
+        let maybe_sig = hex_bytes(bundle.signature.signature)
+        if maybe_key is .None || maybe_sig is .None {
+            signature_ok = false
+            problems.push(problem("signature", "signature", "public key or signature is not hex"))
+        } else if maybe_key is .Some(key) && maybe_sig is .Some(sig) && (key.len() != 32u64 || sig.len() != 64u64) {
             signature_ok = false
             problems.push(problem("signature", "signature", "expected a 32-byte key and a 64-byte signature"))
-        } else if !key_matches(key, bundle.signature.public_key) {
+        } else if maybe_key is .Some(key) && maybe_sig is .Some(sig) && !key_matches(key, bundle.signature.public_key) {
             signature_ok = false
             problems.push(problem("signature", "signature", "public key is malformed"))
-        } else {
+        } else if maybe_key is .Some(key) && maybe_sig is .Some(sig) {
             let key32 = [0u8; 32]
             for i in 0..32u64 {
                 key32[i] = key[i]
@@ -197,22 +220,92 @@ pub fn verify(bundle: Bundle) -> Report fails { std.json.Bad, std.Malformed } {
     let verdict = if problems.is_empty() { VERIFIED } else { REJECTED }
     Report {
         verdict,
-        policy_verdict,
+        policy_verdict: policy_verdict.clone(),
         chain_ok,
         head_ok,
         index_ok,
         policy_ok,
         signature_ok,
         signature_scheme: bundle.signature.scheme.clone(),
-        controls_catalog,
-        controls_summary,
-        policy_findings,
-        reruns,
+        controls_catalog: controls_catalog.clone(),
+        controls_summary: controls_summary.clone(),
+        policy_findings: policy_findings.clone(),
+        reruns: reruns.clone(),
         problems,
     }
 }
 
-fn rebuild_catalog(controls: ControlsPayload) -> Catalog {
+priv struct Decoded {
+    header: HeaderPayload,
+    run: RunPayload,
+    evidence: EvidencePayload,
+    controls: ControlsPayload,
+    policy: PolicyPayload,
+}
+
+priv fn decoded(entries: [Entry]) -> Option<Decoded> {
+    try {
+        Option.Some(Decoded {
+            header: std.json.decode(entries[0].payload)?,
+            run: std.json.decode(entries[2].payload)?,
+            evidence: std.json.decode(entries[3].payload)?,
+            controls: std.json.decode(entries[4].payload)?,
+            policy: std.json.decode(entries[5].payload)?,
+        })
+    } catch {
+        std.json.Bad { .. } => Option.None,
+    }
+}
+
+priv fn reindex(raw: str) -> Option<EvidencePayload> {
+    try {
+        Option.Some(evidence_of(raw)?)
+    } catch {
+        std.json.Bad { .. } => Option.None,
+    }
+}
+
+priv fn hex_bytes(text: str) -> Option<Vec<u8>> {
+    try {
+        Option.Some(std.enc.hex_decode_vec(text)?)
+    } catch {
+        std.Malformed { .. } => Option.None,
+    }
+}
+
+priv fn finish(
+    bundle: Bundle,
+    policy_verdict: str,
+    chain_ok: bool,
+    head_ok: bool,
+    index_ok: bool,
+    policy_ok: bool,
+    signature_ok: bool,
+    controls_catalog: str,
+    controls_summary: str,
+    policy_findings: Vec<str>,
+    reruns: Vec<str>,
+    move problems: Vec<Problem>,
+) -> Report {
+    let verdict = if problems.is_empty() { VERIFIED } else { REJECTED }
+    Report {
+        verdict,
+        policy_verdict: policy_verdict.clone(),
+        chain_ok,
+        head_ok,
+        index_ok,
+        policy_ok,
+        signature_ok,
+        signature_scheme: bundle.signature.scheme.clone(),
+        controls_catalog: controls_catalog.clone(),
+        controls_summary: controls_summary.clone(),
+        policy_findings: policy_findings.clone(),
+        reruns: reruns.clone(),
+        problems,
+    }
+}
+
+priv fn rebuild_catalog(controls: ControlsPayload) -> Catalog {
     let entries = Vec.with_capacity<CatalogEntry>(controls.controls.len())
     for row in controls.controls {
         entries.push(CatalogEntry {
@@ -226,6 +319,6 @@ fn rebuild_catalog(controls: ControlsPayload) -> Catalog {
     Catalog { catalog: controls.catalog.clone(), version: controls.version.clone(), controls: entries }
 }
 
-fn key_matches(key: Vec<u8>, hex: str) -> bool {
+priv fn key_matches(key: Vec<u8>, hex: str) -> bool {
     key.len() == 32u64 && std.enc.is_lower_hex(hex) && hex.len() == 64u64
 }
