@@ -229,7 +229,7 @@ test "the checked-in golden bundle still verifies" {
         assert report.policy_verdict == VERDICT_PASS
         assert report.chain_ok && report.index_ok && report.policy_ok
         let controls: ControlsPayload = std.json.decode(sealed.entries[4].payload)?
-        assert controls.controls.len() == 8u64
+        assert controls.controls.len() == 26u64
         assert summary(controls).contains("0 failed")
     }
 }
@@ -359,13 +359,14 @@ test "the starter catalog covers both frameworks and stays extensible" {
     provide { std.sys.Host } {
         let catalog = catalog_of(read("catalog/starter.json")?)?
         assert catalog.catalog == "attest.starter"
-        assert catalog.controls.len() == 8u64
+        assert catalog.version == "0.2.0"
+        assert catalog.controls.len() == 26u64
         let frameworks = Set.new<str>()
         for entry in catalog.controls {
             frameworks.insert(entry.framework.clone())
         }
         assert frameworks.contains("GDPR")
-        assert frameworks.contains("PCI DSS")
+        assert frameworks.contains("PCI DSS 4.0")
     }
 }
 
@@ -378,7 +379,7 @@ test "a catalog is sealed, re-derived and tamper-evident" {
         let controls: ControlsPayload = std.json.decode(sealed.entries[4].payload)?
         // The starter catalog maps this repository's suite, not the sample fixture
         // package, so sealing the sample run against it must show gaps, not coverage.
-        assert summary(controls) == "controls=0/8 covered, 0 incomplete, 0 failed, 8 gaps"
+        assert summary(controls) == "controls=0/26 covered, 0 incomplete, 0 failed, 26 gaps"
 
         // Claim a gap is covered: the chain is re-made honestly, but the mapping
         // no longer follows from the index.
@@ -399,7 +400,86 @@ test "a catalog is sealed, re-derived and tamper-evident" {
 test "package.blood pins the toolchain and version this build declares" {
     provide { std.sys.Host } {
         let manifest = read("package.blood")?
-        assert manifest.contains("version: \"0.1.0\"")
+        assert manifest.contains("version: \"0.2.0\"")
         assert manifest.contains("toolchain: \"${TOOLCHAIN}\"")
+    }
+}
+
+test "flag parsing takes both catalog forms and refuses junk" {
+    let spaced = Vec.new<str>()
+    spaced.push("seal")
+    spaced.push("dir")
+    spaced.push("raw.json")
+    spaced.push("out.json")
+    spaced.push("--catalog")
+    spaced.push("catalog/starter.json")
+    spaced.push("--policy")
+    spaced.push("strict")
+    let parsed = parse_flags(spaced, 3u64)
+    if parsed is .Some(flags) {
+        assert flags.catalog_path == "catalog/starter.json"
+        assert flags.positional.len() == 3u64
+        assert !flags.policy.allow_skips
+    } else {
+        assert false
+    }
+
+    let inline = Vec.new<str>()
+    inline.push("run")
+    inline.push("dir")
+    inline.push("out.json")
+    inline.push("--catalog=other.json")
+    inline.push("--policy=tolerant")
+    let tolerant = parse_flags(inline, 2u64)
+    if tolerant is .Some(flags) {
+        assert flags.catalog_path == "other.json"
+        assert flags.policy.allow_flaky
+    } else {
+        assert false
+    }
+
+    let short = Vec.new<str>()
+    short.push("seal")
+    short.push("dir")
+    assert parse_flags(short, 3u64) is .None
+
+    let dangling = Vec.new<str>()
+    dangling.push("run")
+    dangling.push("dir")
+    dangling.push("out.json")
+    dangling.push("--catalog")
+    assert parse_flags(dangling, 2u64) is .None
+
+    let bogus = Vec.new<str>()
+    bogus.push("run")
+    bogus.push("dir")
+    bogus.push("out.json")
+    bogus.push("--catalog=nope")
+    bogus.push("--unknown")
+    assert parse_flags(bogus, 2u64) is .None
+
+    if policy_named("strict") is .Some(named) {
+        assert !named.allow_skips
+    } else {
+        assert false
+    }
+    assert policy_named("sometimes") is .None
+}
+
+test "swapping the catalog changes the mapping without touching the evidence" {
+    provide { std.sys.Host } {
+        let raw = read_pass()?
+        let minimal = bundle(with_catalog(raw, Policy.standard(), "catalog/example-minimal.json"))?
+        let starter = bundle(with_catalog(raw, Policy.standard(), "catalog/starter.json"))?
+
+        let small: ControlsPayload = std.json.decode(minimal.entries[4].payload)?
+        let big: ControlsPayload = std.json.decode(starter.entries[4].payload)?
+        assert small.controls.len() == 2u64
+        assert big.controls.len() == 26u64
+        assert small.controls[0].status == NOT_COVERED
+        // The sealed evidence entry is byte-identical under both catalogs.
+        assert minimal.entries[3].payload == starter.entries[3].payload
+        assert verify(minimal)?.verdict == VERIFIED
+        assert verify(starter)?.verdict == VERIFIED
     }
 }

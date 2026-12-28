@@ -1,0 +1,20 @@
+{
+  "catalog": "attest.example-minimal",
+  "version": "0.2.0",
+  "controls": [
+    {
+      "id": "EXAMPLE-1",
+      "framework": "example",
+      "title": "Tamper-evident evidence",
+      "requirement": "Replace this catalog with your own: each control maps test-name substrings to the evidence you already produce.",
+      "tests": ["flipped byte"]
+    },
+    {
+      "id": "EXAMPLE-2",
+      "framework": "example",
+      "title": "A gap you have not written a test for yet",
+      "requirement": "An empty test list is a declared gap and stays visible in every report.",
+      "tests": []
+    }
+  ]
+}

@@ -6,14 +6,14 @@ optional signing. Built for audit evidence, not for certification claims.
 
 Part of the pure-Blood Skaldsaga ecosystem. License: MIT (see LICENSE).
 
-Status: pre-alpha, bundle format v1. Format contract, control-mapping schema and threat
+Status: pre-alpha v0.2.0, bundle format v1. Format contract, control-mapping schema and threat
 model: [`docs/bundle-format.md`](docs/bundle-format.md).
 
 ## Use
 
 ```sh
 # run the fixed evidence command (blood test --json) and seal what it printed
-blood run attest.main -- run . /tmp/self.bundle.json --catalog=catalog/starter.json
+blood run attest.main -- run . /tmp/self.bundle.json --catalog catalog/starter.json
 
 # or seal output recorded elsewhere
 cd fixtures/sample && BLOOD_NO_VERDICT_CACHE=1 blood test --json > /tmp/raw.json
@@ -27,8 +27,10 @@ ATTEST_SIGN_KEY=$(cat ~/.config/attest/key.hex) \
   blood run attest.main -- run . /tmp/signed.bundle.json --catalog=catalog/starter.json
 ```
 
-`--policy=standard|strict|tolerant` decides whether documented skips and flaky replays may
-still read `pass`. `--catalog` maps tests to controls; gaps stay visible in the report.
+`--policy standard|strict|tolerant` decides whether documented skips and flaky replays may
+still read `pass`. `--catalog PATH` (or `--catalog=PATH`) maps tests to controls from any
+catalog file; swapping it changes only the sealed mapping, not the evidence, and gaps stay
+visible in the report.
 
 ## Layout
 
@@ -41,7 +43,8 @@ still read `pass`. `--catalog` maps tests to controls; gaps stay visible in the 
 | `verify.blood` | independent re-verification report |
 | `sign.blood` | optional ed25519 signer behind one call |
 | `main.blood` | `attest run` / `attest seal` / `attest verify` CLI |
-| `catalog/starter.json` | eight GDPR/PCI DSS controls, mapped to this suite; copy and extend |
+| `catalog/starter.json` | 26 GDPR/PCI DSS 4.0 controls, 8 mapped to this suite, 18 declared gaps; copy and extend |
+| `catalog/example-minimal.json` | two-control catalog showing that swapping catalogs changes only the mapping |
 
 Everything is plain Blood with `std` only: no dependencies, no FFI, no non-Blood code.
 

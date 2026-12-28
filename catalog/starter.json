@@ -1,61 +1,187 @@
 {
   "catalog": "attest.starter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "controls": [
     {
-      "id": "GDPR-32.1.a",
+      "id": "GDPR-5.1.f",
       "framework": "GDPR",
-      "title": "Access control",
-      "requirement": "Art. 32(1)(a): confidentiality of processing systems and services, including access control and least privilege.",
+      "title": "Integrity and confidentiality principle",
+      "requirement": "Art. 5(1)(f): personal data is processed in a manner that ensures appropriate security, including protection against unauthorised processing and accidental loss (paraphrase).",
+      "tests": ["tree digest"]
+    },
+    {
+      "id": "GDPR-25.1",
+      "framework": "GDPR",
+      "title": "Data protection by design",
+      "requirement": "Art. 25(1): appropriate technical and organisational measures are built in, by design and by default (paraphrase).",
       "tests": []
     },
     {
-      "id": "GDPR-32.1.b",
+      "id": "GDPR-25.2",
       "framework": "GDPR",
-      "title": "Confidentiality and integrity of evidence",
-      "requirement": "Art. 32(1)(b): ongoing confidentiality, integrity, availability and resilience of processing systems, with encryption where appropriate.",
-      "tests": ["signed and unsigned"]
-    },
-    {
-      "id": "GDPR-32.1.d",
-      "framework": "GDPR",
-      "title": "Regular testing of measures",
-      "requirement": "Art. 32(1)(d): a process for regularly testing, assessing and evaluating the effectiveness of technical and organisational measures.",
-      "tests": ["flipped byte", "dropped entry", "re-sealed index"]
+      "title": "Data protection by default",
+      "requirement": "Art. 25(2): by default only data necessary for each purpose is processed (paraphrase).",
+      "tests": []
     },
     {
       "id": "GDPR-30",
       "framework": "GDPR",
       "title": "Records of processing",
-      "requirement": "Art. 30: records of processing activities, kept complete and tamper-evident.",
+      "requirement": "Art. 30: records of processing activities are maintained and kept accurate (paraphrase).",
       "tests": ["index maps every honest outcome", "byte-identical"]
     },
     {
-      "id": "PCI-10.2",
-      "framework": "PCI DSS",
-      "title": "Audit logs",
-      "requirement": "Req 10.2: audit logs record access, actions and outcomes, and are protected from modification.",
-      "tests": ["honest non-green", "cached verdict"]
+      "id": "GDPR-32.1.a",
+      "framework": "GDPR",
+      "title": "Access control",
+      "requirement": "Art. 32(1)(a): confidentiality of systems and services, including access control and least privilege (paraphrase).",
+      "tests": []
     },
     {
-      "id": "PCI-11.3",
-      "framework": "PCI DSS",
-      "title": "Regular security testing",
-      "requirement": "Req 11.3: internal and external vulnerability scans and penetration testing on a defined cadence.",
+      "id": "GDPR-32.1.b",
+      "framework": "GDPR",
+      "title": "Encryption and confidentiality of evidence",
+      "requirement": "Art. 32(1)(b): ongoing confidentiality, integrity, availability and resilience, with encryption where appropriate (paraphrase).",
+      "tests": ["signed and unsigned"]
+    },
+    {
+      "id": "GDPR-32.1.c",
+      "framework": "GDPR",
+      "title": "Availability and restoration",
+      "requirement": "Art. 32(1)(c): the ability to restore availability and access to data in a timely manner after an incident (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "GDPR-32.1.d",
+      "framework": "GDPR",
+      "title": "Regular testing of measures",
+      "requirement": "Art. 32(1)(d): a process for regularly testing, assessing and evaluating the effectiveness of technical and organisational measures (paraphrase).",
+      "tests": ["flipped byte", "dropped entry", "re-sealed index"]
+    },
+    {
+      "id": "GDPR-33",
+      "framework": "GDPR",
+      "title": "Breach detection and notification",
+      "requirement": "Art. 33: personal data breaches are detected, assessed and notified within 72 hours (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "GDPR-17",
+      "framework": "GDPR",
+      "title": "Erasure",
+      "requirement": "Art. 17: personal data is erased without undue delay when the request applies (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "GDPR-5.1.e",
+      "framework": "GDPR",
+      "title": "Storage limitation",
+      "requirement": "Art. 5(1)(e): data is kept no longer than necessary, with retention enforced (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "GDPR-20",
+      "framework": "GDPR",
+      "title": "Data portability",
+      "requirement": "Art. 20: data is provided in a structured, commonly used, machine-readable format (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "PCI-1",
+      "framework": "PCI DSS 4.0",
+      "title": "Network security controls",
+      "requirement": "Req 1: network security controls are installed and maintained (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "PCI-2",
+      "framework": "PCI DSS 4.0",
+      "title": "Secure configurations",
+      "requirement": "Req 2: secure configurations are applied to all system components (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "PCI-3",
+      "framework": "PCI DSS 4.0",
+      "title": "Protect stored account data",
+      "requirement": "Req 3: stored account data is protected, including encryption at rest and key management (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "PCI-4",
+      "framework": "PCI DSS 4.0",
+      "title": "Protect data in transit",
+      "requirement": "Req 4: strong cryptography protects account data during transmission over open networks (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "PCI-5",
+      "framework": "PCI DSS 4.0",
+      "title": "Anti-malware",
+      "requirement": "Req 5: anti-malware solutions are deployed and monitored (paraphrase).",
       "tests": []
     },
     {
       "id": "PCI-6.2",
-      "framework": "PCI DSS",
+      "framework": "PCI DSS 4.0",
       "title": "Secure bespoke software",
-      "requirement": "Req 6.2: bespoke software is developed securely, with code review and change control.",
+      "requirement": "Req 6.2: bespoke and custom software is developed securely, with code review and change control (paraphrase).",
       "tests": ["golden bundle"]
     },
     {
-      "id": "PCI-8.3",
-      "framework": "PCI DSS",
-      "title": "Authentication strength",
-      "requirement": "Req 8.3: strong authentication for all users with access to the cardholder data environment.",
+      "id": "PCI-6.3",
+      "framework": "PCI DSS 4.0",
+      "title": "Vulnerabilities addressed",
+      "requirement": "Req 6.3: security vulnerabilities in bespoke and custom software are identified and addressed (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "PCI-7",
+      "framework": "PCI DSS 4.0",
+      "title": "Least privilege",
+      "requirement": "Req 7: access to system components and cardholder data is limited to what each user needs (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "PCI-8",
+      "framework": "PCI DSS 4.0",
+      "title": "Identify and authenticate access",
+      "requirement": "Req 8: users and processes are identified and authenticated (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "PCI-10.2",
+      "framework": "PCI DSS 4.0",
+      "title": "Audit logs",
+      "requirement": "Req 10.2: audit logs record access, actions and outcomes (paraphrase).",
+      "tests": ["honest non-green", "cached verdict"]
+    },
+    {
+      "id": "PCI-10.4",
+      "framework": "PCI DSS 4.0",
+      "title": "Log review and tamper protection",
+      "requirement": "Req 10.4: audit logs are reviewed, protected from modification and retained (paraphrase).",
+      "tests": ["catalog is sealed", "re-sealed index"]
+    },
+    {
+      "id": "PCI-11.3",
+      "framework": "PCI DSS 4.0",
+      "title": "Regular security testing",
+      "requirement": "Req 11.3: internal and external vulnerability scans and penetration testing are performed on a defined cadence (paraphrase).",
+      "tests": []
+    },
+    {
+      "id": "PCI-11.5",
+      "framework": "PCI DSS 4.0",
+      "title": "Change detection",
+      "requirement": "Req 11.5: changes to system components are detected and addressed (paraphrase).",
+      "tests": ["flipped byte"]
+    },
+    {
+      "id": "PCI-12.10",
+      "framework": "PCI DSS 4.0",
+      "title": "Incident response",
+      "requirement": "Req 12.10: an incident response plan exists, is tested and is used to respond to incidents (paraphrase).",
       "tests": []
     }
   ]

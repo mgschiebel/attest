@@ -287,12 +287,23 @@ Blood change.
   when every mapped test actually passed; `not_covered` when nothing matches.
 - Control status is independent of the policy verdict on purpose: a green suite with an
   unmapped control reports the gap instead of hiding it.
-- `attest seal` and `attest run` take `--catalog=<file>`; the mapping, patterns and results
-  are sealed into the `controls` entry, so a verifier re-derives them without the file.
+- `attest seal` and `attest run` take `--catalog <file>` or `--catalog=<file>`; the mapping,
+  patterns and results are sealed into the `controls` entry, so a verifier re-derives them
+  without the file, and swapping catalogs for the same run is a flag change, not a code
+  change.
+- Requirement text in a catalog is our paraphrase of the framework's requirement heading,
+  written for mapping. The authoritative text is the framework standard, and the bundle
+  reproduces whatever the catalog says, so a reader sees the exact wording that was mapped.
 
-`catalog/starter.json` is the starting catalog: eight GDPR and PCI DSS controls, mapped to
-this repository's own suite where it has tests and left empty (honest gaps) where it does
-not. Copy it, point the patterns at your tests, and grow it. Gap reporting is the point; a
+`catalog/starter.json` is the starting catalog: 26 controls across GDPR (Art. 5, 17, 20, 25,
+30, 32, 33) and PCI DSS 4.0 (Reqs 1-8, 10-12), mapped to this repository's own suite where
+it really has tests (8 of 26) and left empty where it does not (18 declared gaps). It maps
+this repository's suite, so sealing an unrelated package against it shows gaps, not
+coverage — that is the mapping working, not failing. `catalog/example-minimal.json` is a
+two-control catalog that shows the swap: the evidence entry stays byte-identical, only the
+`controls` entry changes.
+
+Copy either, point the patterns at your tests, and grow it. Gap reporting is the point; a
 catalog that covers everything on day one is a catalog nobody checked.
 
 ## Test-writing goals (agent-facing)
@@ -313,16 +324,17 @@ These rules are the point of the format; the tool exists to make them checkable:
 
 ```sh
 # run the fixed evidence command in a package and seal the result
-attest run <dir> <bundle.json> [--policy=standard|strict|tolerant] [--catalog=FILE]
+attest run <dir> <bundle.json> [--policy standard|strict|tolerant] [--catalog PATH]
 
 # seal output that was recorded elsewhere
-attest seal <dir> <raw.json> <bundle.json> [--command=CMD] [--policy=...] [--catalog=FILE]
+attest seal <dir> <raw.json> <bundle.json> [--command CMD] [--policy ...] [--catalog PATH]
 
 # re-verify from the file alone; exit 0 verified, 1 rejected
 attest verify <bundle.json>
 ```
 
-`attest run` executes `blood test --json` from `PATH` with `<dir>` as the working directory,
+Every value flag takes both forms (`--catalog PATH` and `--catalog=PATH`). `attest run`
+executes `blood test --json` from `PATH` with `<dir>` as the working directory,
 captures stdout as the evidence and records the observed start time, finish time and exit
 code. stderr is not evidence: the tool's contract puts the report on stdout. A non-zero test
 exit is sealed, not treated as a tool failure; an unparseable stdout is an error.
@@ -345,7 +357,8 @@ and `stop: Complete` together mean "this case failed before and passes on replay
 
 `fixtures/golden/self.bundle.json` and `self-signed.bundle.json` are `attest run` recordings
 of this repository's own suite, sealed with the starter catalog (unsigned, and signed with
-the documented test key `0707...07`). They are checked in so the format's stability across
+the documented test key `0707...07`). The recorded mapping is 8/26 covered with 18 declared
+gaps: what this repository tests, and what it does not. They are checked in so the format's stability across
 sessions is itself tested:
 
 ```sh

@@ -28,57 +28,96 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     }
 }
 
-struct Inputs {
+/// Parsed command line. Pure so both the CLI and the tests exercise the same
+/// rules, including `--catalog PATH` and `--catalog=PATH`.
+pub struct Flags {
     positional: Vec<str>,
     command: str,
     policy: Policy,
-    catalog: Catalog,
+    catalog_path: str,
 }
 
-fn parse_inputs(args: Vec<str>, want: u64) -> Inputs needs { std.sys.Fs, std.sys.Stdio } fails {
-    std.sys.IoError,
-    std.Malformed,
-    std.json.Bad,
-} {
+pub fn policy_named(name: str) -> Option<Policy> {
+    if name.is_empty() || name == "standard" {
+        Option.Some(Policy.standard())
+    } else if name == "strict" {
+        Option.Some(Policy.strict())
+    } else if name == "tolerant" {
+        Option.Some(Policy.tolerant())
+    } else {
+        Option.None
+    }
+}
+
+pub fn parse_flags(args: Vec<str>, want: u64) -> Option<Flags> {
     let positional = Vec.new<str>()
     let command = ""
-    let policy_name = ""
+    let policy = Policy.standard()
     let catalog_path = ""
-    for i in 1..args.len() {
+    loop (i: u64 = 1u64) {
+        if i >= args.len() {
+            break
+        }
         let arg = args[i]
+        let next = i + 1u64
         if arg.starts_with("--policy=") {
-            policy_name = arg[9..].clone()
+            let .Some(named) = policy_named(arg[9..].clone()) else { return Option.None }
+            policy = named
+            continue(next)
+        } else if arg == "--policy" {
+            if next >= args.len() {
+                return Option.None
+            }
+            let .Some(named) = policy_named(args[next].clone()) else { return Option.None }
+            policy = named
+            continue(i + 2u64)
         } else if arg.starts_with("--command=") {
             command = arg[10..].clone()
+            continue(next)
+        } else if arg == "--command" {
+            if next >= args.len() {
+                return Option.None
+            }
+            command = args[next].clone()
+            continue(i + 2u64)
         } else if arg.starts_with("--catalog=") {
             catalog_path = arg[10..].clone()
+            continue(next)
+        } else if arg == "--catalog" {
+            if next >= args.len() {
+                return Option.None
+            }
+            catalog_path = args[next].clone()
+            continue(i + 2u64)
         } else if arg.starts_with("--") {
-            usage()
-            fail std.Malformed { at: 0 }
+            return Option.None
         } else {
             positional.push(arg.clone())
+            continue(next)
         }
     }
     if positional.len() != want {
-        usage()
-        fail std.Malformed { at: 0 }
+        return Option.None
     }
-    let policy = if policy_name.is_empty() || policy_name == "standard" {
-        Policy.standard()
-    } else if policy_name == "strict" {
-        Policy.strict()
-    } else if policy_name == "tolerant" {
-        Policy.tolerant()
-    } else {
-        usage()
-        fail std.Malformed { at: 0 }
-    }
-    let catalog = if catalog_path.is_empty() {
+    Option.Some(Flags { positional, command, policy, catalog_path })
+}
+
+fn load_catalog(path: str) -> Catalog needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if path.is_empty() {
         Catalog { catalog: "", version: "", controls: Vec.new<CatalogEntry>() }
     } else {
-        catalog_of(std.sys.Fs.read_text(catalog_path)?)?
+        catalog_of(std.sys.Fs.read_text(path)?)?
     }
-    Inputs { positional, command, policy, catalog }
+}
+
+fn flags_or_usage(args: Vec<str>, want: u64) -> Flags needs { std.sys.Stdio } fails { std.Malformed } {
+    match parse_flags(args, want) {
+        .Some(flags) => flags,
+        .None => {
+            usage()
+            fail std.Malformed { at: 0 }
+        }
+    }
 }
 
 fn seal_command(args: Vec<str>) needs {
@@ -91,17 +130,18 @@ fn seal_command(args: Vec<str>) needs {
     std.Malformed,
     std.json.Bad,
 } {
-    let inputs = parse_inputs(args, 3u64)?
-    let dir = inputs.positional[0].clone()
-    let raw = std.sys.Fs.read_text(inputs.positional[1].clone())?
+    let flags = flags_or_usage(args, 3u64)?
+    let dir = flags.positional[0].clone()
+    let raw = std.sys.Fs.read_text(flags.positional[1].clone())?
     let run = RunPayload {
-        command: inputs.command.clone(),
+        command: flags.command.clone(),
         compiler: TOOLCHAIN,
         env: env_facts(),
         started_at: "",
         finished_at: "",
     }
-    seal_to(dir, move raw, move run, move inputs.catalog, move inputs.policy, inputs.positional[2].clone())?
+    let catalog = load_catalog(flags.catalog_path)?
+    seal_to(dir, move raw, move run, move catalog, move flags.policy, flags.positional[2].clone())?
 }
 
 fn run_command(args: Vec<str>) needs {
@@ -115,9 +155,9 @@ fn run_command(args: Vec<str>) needs {
     std.Malformed,
     std.json.Bad,
 } {
-    let inputs = parse_inputs(args, 2u64)?
-    let dir = inputs.positional[0].clone()
-    let out_path = inputs.positional[1].clone()
+    let flags = flags_or_usage(args, 2u64)?
+    let dir = flags.positional[0].clone()
+    let out_path = flags.positional[1].clone()
 
     let blood_args = Vec.new<str>()
     blood_args.push("test")
@@ -135,7 +175,8 @@ fn run_command(args: Vec<str>) needs {
         finished_at,
         exit_code: Option.Some(exit_code_of(output.status)),
     }
-    seal_to(dir, move output.stdout, move run, move inputs.catalog, move inputs.policy, out_path)?
+    let catalog = load_catalog(flags.catalog_path)?
+    seal_to(dir, move output.stdout, move run, move catalog, move flags.policy, out_path)?
 }
 
 fn seal_to(

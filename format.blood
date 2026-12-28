@@ -4,7 +4,7 @@ namespace attest
 pub const FORMAT: str = "attest.bundle/v1"
 pub const HASH_ALG: str = "blake3-256"
 pub const PAYLOAD_ENCODING: str = "std.json-field-order-v0"
-pub const PRODUCER: str = "attest 0.1.0"
+pub const PRODUCER: str = "attest 0.2.0"
 
 /// Must match `toolchain` in package.blood; `package_tests.blood` checks it.
 pub const TOOLCHAIN: str = "0.0.25"
