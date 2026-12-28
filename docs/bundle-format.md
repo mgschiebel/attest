@@ -120,6 +120,11 @@ when the subject has none.
 }
 ```
 
+`compiler` is the one-line `blood --version` that `attest run` observed (for example
+`blood 0.0.25 (store vintage #e480e909)`), or the sealer's pinned toolchain when sealing
+recorded output. The tool's own `compiler_hash` in the sealed evidence stays the authority,
+so this is a readable label, not the check.
+
 `started_at`, `finished_at` and `exit_code` are what `attest run` observed around the child
 process (`exit_code` is `128 + signal` when it was killed, `-1` when unknown). They are `""`
 and `null` for a bundle sealed from recorded output, because the tool's own output carries
@@ -228,8 +233,8 @@ Checks, in order (each failure adds a `problem` with a `code`):
 3. `head` names the last entry's hash.
 4. Exactly the six entries, in the documented order.
 5. `raw_digest` matches blake3 of `raw`; re-deriving the index from `raw` reproduces the
-   sealed index exactly; the envelope agrees with itself (header toolchain vs run compiler;
-   compiler hash and target present).
+   sealed index exactly; the envelope names a compiler and toolchain, and the sealed output
+   names a compiler hash and target.
 6. Re-running the sealed control mapping over the sealed index reproduces every control's
    status and evidence.
 7. Re-running the sealed policy over the sealed index reproduces the sealed verdict and
@@ -342,7 +347,7 @@ These rules are the point of the format; the tool exists to make them checkable:
 
 ```sh
 # run the fixed evidence command in a package and seal the result
-attest run <dir> <bundle.json> [--policy standard|strict|tolerant] [--catalog PATH]
+attest run <dir> <bundle.json> [--policy standard|strict|tolerant] [--catalog PATH] [--timeout SEC]
 
 # seal output that was recorded elsewhere
 attest seal <dir> <raw.json> <bundle.json> [--command CMD] [--policy ...] [--catalog PATH]
@@ -353,8 +358,10 @@ attest verify <bundle.json>
 
 Every value flag takes both forms (`--catalog PATH` and `--catalog=PATH`). `attest run`
 executes `blood test --json` from `PATH` with `<dir>` as the working directory,
-captures stdout as the evidence and records the observed start time, finish time and exit
-code. stderr is not evidence: the tool's contract puts the report on stdout. A non-zero test
+captures stdout as the evidence and records the observed start time, finish time, exit code
+and `blood --version`. `--timeout SEC` (default 1800, `0` for none) kills a run that outlives
+its budget; a timed-out run fails loudly and seals nothing, because partial stdout is not
+evidence. stderr is not evidence: the tool's contract puts the report on stdout. A non-zero test
 exit is sealed, not treated as a tool failure; an unparseable stdout is an error.
 Set `ATTEST_SIGN_KEY` to a 64-hex ed25519 seed to sign.
 

@@ -156,15 +156,12 @@ pub fn verify(bundle: Bundle) -> Report {
             index_ok = false
             problems.push(problem("index", "evidence", "sealed index disagrees with the sealed raw output"))
         }
-        // The envelope must not disagree with itself. The tool's own output is the
-        // authority for target and compiler hash; the envelope only names them.
-        if header.toolchain != run.compiler {
+        // The envelope must name the facts it claims. `run.compiler` is the compiler
+        // `attest run` observed (or the pin, when sealing recorded output), and the
+        // tool's own `compiler_hash` in the sealed output stays the authority.
+        if run.compiler.is_empty() || header.toolchain.is_empty() {
             index_ok = false
-            problems.push(problem(
-                "compiler",
-                "run",
-                "header toolchain ${header.toolchain} != run compiler ${run.compiler}",
-            ))
+            problems.push(problem("compiler", "run", "the envelope names no compiler or toolchain"))
         }
         if derived.compiler_hash.is_empty() || derived.target.is_empty() {
             index_ok = false
