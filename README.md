@@ -56,8 +56,11 @@ Everything is plain Blood with `std` only: no dependencies, no FFI, no non-Blood
 
 ```sh
 # the library lives in the workspace member pkg/attest
-blood pkg add github:mgschiebel/attest@v0.6.0 --path pkg/attest
+blood pkg add github:mgschiebel/attest@v0.6.0 --path pkg/attest --caps Fs
 ```
+
+Verified from a clean consumer package: `blood pkg add` pins `attest 0.6.0` in
+`package.lock`, and the consumer seals and verifies a bundle holding only `.Fs`.
 
 ```blood
 Dep { name: "attest", source: .Blood, caps: [.Fs] }
