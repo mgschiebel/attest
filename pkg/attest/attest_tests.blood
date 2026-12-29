@@ -229,7 +229,7 @@ test "the checked-in golden bundle still verifies" {
         assert report.policy_verdict == VERDICT_PASS
         assert report.chain_ok && report.index_ok && report.policy_ok
         let controls: ControlsPayload = std.json.decode(sealed.entries[4].payload)?
-        assert controls.controls.len() == 26u64
+        assert controls.controls.len() == 78u64
         assert summary(controls).contains("0 failed")
     }
 }
@@ -359,14 +359,26 @@ test "the starter catalog covers both frameworks and stays extensible" {
     provide { std.sys.Host } {
         let catalog = catalog_of(read("catalog/starter.json")?)?
         assert catalog.catalog == "attest.starter"
-        assert catalog.version == "0.2.0"
-        assert catalog.controls.len() == 26u64
+        assert catalog.version == "0.7.0"
+        assert catalog.controls.len() == 78u64
         let frameworks = Set.new<str>()
+        let ids = Set.new<str>()
+        let gdpr = 0u64
         for entry in catalog.controls {
+            assert !entry.id.is_empty()
+            assert !entry.framework.is_empty()
+            assert !entry.title.is_empty()
+            assert !entry.requirement.is_empty()
+            assert ids.insert(entry.id.clone())
             frameworks.insert(entry.framework.clone())
+            if entry.framework == "GDPR" {
+                gdpr = gdpr + 1u64
+            }
         }
+        assert ids.len() == 78u64
         assert frameworks.contains("GDPR")
         assert frameworks.contains("PCI DSS 4.0")
+        assert gdpr == 34u64
     }
 }
 
@@ -379,7 +391,7 @@ test "a catalog is sealed, re-derived and tamper-evident" {
         let controls: ControlsPayload = std.json.decode(sealed.entries[4].payload)?
         // The starter catalog maps this repository's suite, not the sample fixture
         // package, so sealing the sample run against it must show gaps, not coverage.
-        assert summary(controls) == "controls=0/26 covered, 0 incomplete, 0 failed, 26 gaps"
+        assert summary(controls) == "controls=0/78 covered, 0 incomplete, 0 failed, 78 gaps"
 
         // Claim a gap is covered: the chain is re-made honestly, but the mapping
         // no longer follows from the index.
@@ -403,8 +415,8 @@ test "the workspace pins the toolchain and both packages share a version" {
         assert workspace.contains("toolchain: \"${TOOLCHAIN}\"")
         let library = read("pkg/attest/package.blood")?
         let cli = read("pkg/cli/package.blood")?
-        assert library.contains("version: \"0.6.0\"")
-        assert cli.contains("version: \"0.6.0\"")
+        assert library.contains("version: \"0.7.0\"")
+        assert cli.contains("version: \"0.7.0\"")
     }
 }
 
@@ -417,7 +429,7 @@ test "swapping the catalog changes the mapping without touching the evidence" {
         let small: ControlsPayload = std.json.decode(minimal.entries[4].payload)?
         let big: ControlsPayload = std.json.decode(starter.entries[4].payload)?
         assert small.controls.len() == 2u64
-        assert big.controls.len() == 26u64
+        assert big.controls.len() == 78u64
         assert small.controls[0].status == NOT_COVERED
         // The sealed evidence entry is byte-identical under both catalogs.
         assert minimal.entries[3].payload == starter.entries[3].payload
@@ -437,7 +449,7 @@ test "the verify report carries findings and replay commands" {
         assert report.reruns.len() == 1u64
         assert report.reruns[0].contains("--engine native")
         assert report.controls_catalog == "attest.starter"
-        assert report.controls_summary.contains("26 gaps")
+        assert report.controls_summary.contains("78 gaps")
     }
 }
 
@@ -560,5 +572,75 @@ test "a real subject digest and lock digest pass the shape check" {
         assert report.verdict == VERIFIED
         assert tree_digest("fixtures/sample")?.files == 2u64
         assert lock_digest("fixtures/sample")? == ""
+    }
+}
+
+test "the starter catalog covers exactly what its patterns match" {
+    provide { std.sys.Host } {
+        let catalog = catalog_of(read("catalog/starter.json")?)?
+        let names = Vec.new<str>()
+    names.push("a cached verdict is honest but not fresh")
+    names.push("a catalog is sealed, re-derived and tamper-evident")
+    names.push("a dropped entry is rejected")
+    names.push("a malformed subject is rejected")
+    names.push("a re-sealed index cannot disagree with the sealed output")
+    names.push("damaged payloads and signatures are rejected, never crashes")
+    names.push("index maps every honest outcome")
+    names.push("one flipped byte in a sealed entry is rejected")
+    names.push("policy records honest non-green outcomes instead of hiding them")
+    names.push("run facts carry observed timestamps and exit code")
+    names.push("sealing the same facts is byte-identical")
+    names.push("signed and unsigned bundles both verify")
+    names.push("the checked-in golden bundle still verifies")
+    names.push("the signed golden bundle verifies against its documented test key")
+    names.push("the verify report carries findings and replay commands")
+    names.push("tree digest ignores order and noise, follows content")
+    names.push("unparseable blood output cannot be sealed at all")
+
+        // A synthetic full-pass report over exactly the tests the catalog maps, so the
+        // declared coverage is pinned here without depending on the golden recording.
+        let json = std.bytes.Bytes.new()
+        json.push_str("{\"route\":\"query-v2\",\"choices\":[")
+        let index = 0u64
+        for name in names {
+            if index > 0u64 {
+                json.push_str(",")
+            }
+            json.push_str("{\"name\":\"")
+            json.push_str(name)
+            json.push_str("\",\"observation\":{\"stop\":\"Complete\"},\"replay_passed\":false}")
+            index = index + 1u64
+        }
+        json.push_str("],\"exclusions\":[],\"refusals\":[],\"picked\":")
+        json.push_u64(names.len())
+        json.push_str(",\"passed\":")
+        json.push_u64(names.len())
+        json.push_str(",\"failed\":0,\"skipped\":0,\"refused\":0,\"ok\":true,\"exit_code\":0}")
+        let evidence = evidence_of(std.text.from_utf8_slice(json.view_of())?)?
+        let mapped = controls_of(catalog, evidence)
+        assert summary(mapped) == "controls=12/78 covered, 0 incomplete, 0 failed, 66 gaps"
+    }
+}
+
+test "every catalog pattern matches a test in the recorded run" {
+    provide { std.sys.Host } {
+        let catalog = catalog_of(read("catalog/starter.json")?)?
+        let sealed: Bundle = std.json.decode(read("fixtures/golden/self.bundle.json")?)?
+        let evidence: EvidencePayload = std.json.decode(sealed.entries[3].payload)?
+        let distinct = Set.new<str>()
+        for entry in catalog.controls {
+            for pattern in entry.tests {
+                assert !pattern.is_empty()
+                let hit = false
+                for row in evidence.tests {
+                    if row.name.contains(pattern) {
+                        hit = true
+                    }
+                }
+                assert hit
+                distinct.insert(pattern.clone())
+            }
+        }
+        assert distinct.len() == 17u64
     }
 }

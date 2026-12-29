@@ -6,7 +6,7 @@ optional signing. Built for audit evidence, not for certification claims.
 
 Part of the pure-Blood Skaldsaga ecosystem. License: MIT (see LICENSE).
 
-Status: pre-alpha v0.6.0, bundle format v1. Format contract, control-mapping schema and threat
+Status: pre-alpha v0.7.0, bundle format v1. Format contract, control-mapping schema and threat
 model: [`docs/bundle-format.md`](docs/bundle-format.md).
 
 ## Use
@@ -47,7 +47,7 @@ grant `Process` to use the engine.
 | `pkg/attest/verify.blood` | independent re-verification report |
 | `pkg/attest/sign.blood` | optional ed25519 signer behind one call |
 | `pkg/cli/main.blood` | `attest run` / `attest seal` / `attest verify`, environment facts, flag parsing |
-| `catalog/starter.json` | 26 GDPR/PCI DSS 4.0 controls, 8 mapped to this suite, 18 declared gaps; copy and extend |
+| `catalog/starter.json` | 78 GDPR/PCI DSS 4.0 controls, 12 mapped to this suite, 66 declared gaps; copy and extend |
 | `catalog/example-minimal.json` | two-control catalog showing that swapping catalogs changes only the mapping |
 
 Everything is plain Blood with `std` only: no dependencies, no FFI, no non-Blood code.

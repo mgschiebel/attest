@@ -319,13 +319,18 @@ Blood change.
   written for mapping. The authoritative text is the framework standard, and the bundle
   reproduces whatever the catalog says, so a reader sees the exact wording that was mapped.
 
-`catalog/starter.json` is the starting catalog: 26 controls across GDPR (Art. 5, 17, 20, 25,
-30, 32, 33) and PCI DSS 4.0 (Reqs 1-8, 10-12), mapped to this repository's own suite where
-it really has tests (8 of 26) and left empty where it does not (18 declared gaps). It maps
-this repository's suite, so sealing an unrelated package against it shows gaps, not
-coverage — that is the mapping working, not failing. `catalog/example-minimal.json` is a
-two-control catalog that shows the swap: the evidence entry stays byte-identical, only the
-`controls` entry changes.
+`catalog/starter.json` (version 0.7.0) is the starting catalog: 78 controls — 34 across
+GDPR (principles and accountability in Arts. 5 and 24, lawfulness in 6, consent in 7,
+special categories in 9, data subject rights in 13, 15-18 and 20-22, design and defaults in 25,
+processors in 28, records in 30, security and testing in 32, breaches in 33, impact
+assessment in 35, the DPO in 37, transfers in 44 and 46) and 44 across PCI DSS 4.0 (Reqs
+1-12, including configuration, storage and keys, transit, malware, development, access,
+authentication, physical media, logging, testing and change detection, policy, scope,
+training, third parties and incident response). 12 are mapped to this repository's own
+suite where it really has tests and 66 are declared gaps. It maps this repository's suite,
+so sealing an unrelated package against it shows gaps, not coverage — that is the mapping
+working, not failing. `catalog/example-minimal.json` is a two-control catalog that shows the
+swap: the evidence entry stays byte-identical, only the `controls` entry changes.
 
 Copy either, point the patterns at your tests, and grow it. Gap reporting is the point; a
 catalog that covers everything on day one is a catalog nobody checked.
@@ -385,7 +390,7 @@ and `stop: Complete` together mean "this case failed before and passes on replay
 
 `fixtures/golden/self.bundle.json` and `self-signed.bundle.json` are `attest run` recordings
 of this repository's own suite, sealed with the starter catalog (unsigned, and signed with
-the documented test key `0707...07`). The recorded mapping is 8/26 covered with 18 declared
+the documented test key `0707...07`). The recorded mapping is 12/78 covered with 66 declared
 gaps: what this repository tests, and what it does not. They are checked in so the format's stability across
 sessions is itself tested:
 

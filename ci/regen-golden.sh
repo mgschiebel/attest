@@ -14,8 +14,9 @@ backup=$(mktemp)
 cp "$tests" "$backup"
 trap 'cp "$backup" "$tests"; rm -f "$backup"' EXIT INT TERM
 
-sed -i '/^test "the checked-in golden bundle still verifies"$/i @skip("golden regeneration")' "$tests"
-sed -i '/^test "the signed golden bundle verifies against its documented test key"$/i @skip("golden regeneration")' "$tests"
+sed -i '/^test "the checked-in golden bundle still verifies" {/i @skip("golden regeneration")' "$tests"
+sed -i '/^test "the signed golden bundle verifies against its documented test key" {/i @skip("golden regeneration")' "$tests"
+grep -q 'golden regeneration' "$tests"
 
 sign_key=0707070707070707070707070707070707070707070707070707070707070707
 export BLOOD_NO_VERDICT_CACHE=1
